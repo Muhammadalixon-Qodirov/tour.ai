@@ -301,7 +301,7 @@ func (s *Store) Candidates(ctx context.Context, cityID string) ([]planner.Candid
 	rows, err := s.DB.Query(ctx, `SELECT id, category, novelty, is_partner, interests, lat, lng, rating::float8, reviews_count,
 		visit_duration_min, opening_hours, price_level, wheelchair, family_friendly, source IN `+BulkSources+`, COALESCE(crowd, 'medium'),
 		(entry_fee->'local'->>'amount')::bigint, (entry_fee->'foreigner'->>'amount')::bigint
-		FROM places WHERE city_id = $1 AND status = 'published' ORDER BY id`, cityID)
+		FROM places WHERE city_id = $1 AND status = 'published' AND category <> 'hotel' ORDER BY id`, cityID)
 	if err != nil {
 		return nil, 0, err
 	}
