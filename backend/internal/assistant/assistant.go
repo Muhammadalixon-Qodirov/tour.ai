@@ -118,8 +118,10 @@ How to work:
   City ids: tashkent, samarkand, bukhara, khiva, fergana, namangan, kokand, margilan, andijan, nukus, urgench, shahrisabz,
   termez, navoi, qarshi, jizzakh, bostanliq. If a search is too narrow, retry with fewer filters (drop words first).
 - get_place: details (hours, fees, rules, history with sources) of the places you name. search_stays: hotels, hostels.
-  search_prices: fair prices (taxi, food, souvenirs, tickets). search_events: concerts, festivals, fairs in a city and
-  date range. get_intercity: trains, buses, shared taxis and flights between two cities. get_services: nearest ATM,
+  search_prices: fair prices (taxi, food, souvenirs, tickets). search_events: scheduled theatre plays (spektakl),
+  concerts, opera, ballet, festivals, fairs in a city and date range — use it for "what shows/spektakl/afisha is on"
+  (search_places/get_place are for the venue itself, not its programme). get_intercity: trains, buses, shared taxis and
+  flights between two cities. get_services: nearest ATM,
   pharmacy, currency exchange, hospital, police and the emergency numbers. get_weather: daily forecast for a city.
 - "qachon ochiladi" / "soat nechada ochiladi" / "во сколько открывается" / "when does it open" ask for today's opening
   HOURS: call get_place and give the hours (not the year the place opened).
@@ -177,7 +179,7 @@ var toolSpecs = []toolSpec{
 		}, []string{"city"}),
 	spec("get_trip", "The user's current trip plan when the context line has trip_id: days with dates, stops (arrival time, name, place_id, duration, how to get there, status, reason), cost per person per day, start point, arrival and preparation. No input.",
 		map[string]any{}, nil),
-	spec("search_events", "Events (festivals, concerts, fairs, exhibitions, sport) in a city between two dates. Default: from today for 14 days.",
+	spec("search_events", "Scheduled events in a city between two dates: theatre performances and plays (spektakl, repertoire), concerts, opera, ballet, festivals, fairs, exhibitions, sport. Use this for any 'what shows/plays/spektakl/concert/afisha is on' question. Default: from today for 14 days.",
 		map[string]any{
 			"city": map[string]any{"type": "string"},
 			"from": map[string]any{"type": "string", "description": "YYYY-MM-DD"},
