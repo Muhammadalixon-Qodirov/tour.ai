@@ -153,6 +153,52 @@ func main() {
 		}
 		return
 
+	case "export-theatres":
+		rows, rep, err := egov.CollectTheatreEvents(ctx, cl, egov.NewGeocoder(), log)
+		if err != nil && len(rows) == 0 {
+			fail(err)
+		}
+		payload, _ := json.MarshalIndent(map[string]any{"events": rows, "report": rep}, "", "  ")
+		if *out == "" {
+			fmt.Println(string(payload))
+		} else if werr := os.WriteFile(*out, payload, 0o644); werr != nil {
+			fail(werr)
+		}
+		fmt.Fprintf(os.Stderr, "export-theatres: %d tadbir (%d teatr) -> %s\n", len(rows), rep.Theatres, orStdout(*out))
+		return
+
+	case "ingest-theatres":
+		if len(positional) < 1 {
+			fail(fmt.Errorf("fayl kerak: egov ingest-theatres <events.json>"))
+		}
+		raw, err := os.ReadFile(positional[0])
+		if err != nil {
+			fail(err)
+		}
+		var payload struct {
+			Events []egov.EventRow `json:"events"`
+		}
+		if err := json.Unmarshal(raw, &payload); err != nil {
+			fail(err)
+		}
+		db, err := platform.OpenDB(ctx, os.Getenv("DATABASE_URL"))
+		if err != nil {
+			fail(err)
+		}
+		defer db.Close()
+		if err := platform.Migrate(ctx, db); err != nil {
+			fail(err)
+		}
+		n, err := egov.IngestEvents(ctx, db, payload.Events, *dry)
+		if *dry {
+			fmt.Println("DRY RUN — bazaga yozilmadi")
+		}
+		fmt.Printf("events yozildi: %d\n", n)
+		if err != nil {
+			fail(err)
+		}
+		return
+
 	case "hotels":
 		db, err := platform.OpenDB(ctx, os.Getenv("DATABASE_URL"))
 		if err != nil {
