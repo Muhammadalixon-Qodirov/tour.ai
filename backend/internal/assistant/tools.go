@@ -25,6 +25,12 @@ var tashkent = func() *time.Location {
 	return l
 }()
 
+// TownGeocoder — katalogda alohida shahar sifatida yo'q joy nomini (Chust, Rishton...) koordinataga aylantiradi.
+// nil bo'lsa shunday joylar nom bo'yicha qidiriladi (geokodsiz).
+type TownGeocoder interface {
+	Town(ctx context.Context, name string) (domain.LatLng, bool)
+}
+
 // Tools — asboblar bazaga murojaat qiladi. Found — javobda ko'rsatish uchun topilgan joylar (id → joy).
 type Tools struct {
 	Store   *store.Store
@@ -32,6 +38,7 @@ type Tools struct {
 	Now     func() time.Time
 	Found   map[string]store.Place
 	Debug   func(tool, input string) // ixtiyoriy: asbob chaqiruvlarini kuzatish (cmd/guide-try)
+	Geo     TownGeocoder             // ixtiyoriy: katalogda yo'q shahar/qishloqni geokodlash (Chust, Rishton...)
 	Trip    *TripInfo                // so'rovdagi marshrut (egasi tekshirilgan); get_trip shuni qaytaradi
 	Weather weather.Source           // nil — get_weather "unavailable"
 	order   []string
@@ -126,12 +133,22 @@ func (t *Tools) SearchPlaces(ctx context.Context, in SearchPlacesInput) (any, er
 		limit = 6 // token tejash: odatda 3-5 tasi tavsiya qilinadi
 	}
 	in.City = NormCity(in.City)
-	// Noma'lum shahar nomi (masalan "Chust", "Rishton") — alohida shahar sifatida ro'yxatda yo'q, lekin joy nomlarida
-	// uchraydi. Shahar filtri sifatida emas, nom/joy matni sifatida qidiramiz (aks holda bo'sh natija).
+	// Noma'lum shahar/qishloq (masalan "Chust", "Rishton") — alohida shahar sifatida ro'yxatda yo'q. Avval geokodlab,
+	// atrofidagi joylarni masofa bo'yicha qidiramiz (shunda Chust joylari Toshkentdagi "Chust" nomli kafedan ustun chiqadi).
+	// Geokod bo'lmasa — nom/joy matni bo'yicha qidiramiz (zaxira).
 	if in.City != "" {
 		if _, known := cityWords[in.City]; !known {
-			if strings.TrimSpace(in.Name) == "" {
-				in.Name = in.City
+			town := in.City
+			if t.Geo != nil && in.Near == nil {
+				if loc, ok := t.Geo.Town(ctx, town); ok {
+					in.Near = &loc
+					if in.RadiusM <= 0 {
+						in.RadiusM = 20000 // ~20 km: shahar va atrofi
+					}
+				}
+			}
+			if in.Near == nil && strings.TrimSpace(in.Name) == "" {
+				in.Name = town
 			}
 			in.City = ""
 		}

@@ -23,6 +23,7 @@ import (
 
 	"yoldosh/internal/auth"
 	"yoldosh/internal/diary"
+	"yoldosh/internal/geo"
 	"yoldosh/internal/i18n"
 	"yoldosh/internal/mail"
 	"yoldosh/internal/media"
@@ -38,6 +39,7 @@ type Server struct {
 	limiter *Limiter
 	media   media.Store
 	weather weather.Source
+	geo     *geo.Nominatim
 	story   diary.Writer
 	mailer  mail.Sender
 	google  auth.GoogleVerifier
@@ -63,7 +65,7 @@ func NewServer(cfg platform.Config, st *store.Store) *Server {
 		cfg.WebBaseURL = platform.DefaultWebBaseURL
 	}
 	s := &Server{cfg: cfg, store: st, limiter: NewLimiter(),
-		media: media.Local{Dir: cfg.UploadDir, BaseURL: cfg.PublicBaseURL}, weather: weather.NewOpenMeteo(), story: diary.Template{}, now: time.Now, lensCache: newLensMemo()}
+		media: media.Local{Dir: cfg.UploadDir, BaseURL: cfg.PublicBaseURL}, weather: weather.NewOpenMeteo(), geo: geo.New(), story: diary.Template{}, now: time.Now, lensCache: newLensMemo()}
 	s.signer = auth.NewSigner(cfg.TokenSecret, func() time.Time { return s.now() })
 	s.lens = pricing.NewGroq(cfg.GroqKey, cfg.LensVisionModel)
 	s.markets = pricing.NewSearcher(cfg.MarketProxy, cfg.MarketFetchURL)

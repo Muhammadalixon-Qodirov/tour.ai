@@ -190,6 +190,7 @@ func (s *Server) guideChat(w http.ResponseWriter, r *http.Request) {
 
 	tools := assistant.NewTools(s.store, replyLang, s.now) // joy nomlari javob tilida
 	tools.Weather = s.weather
+	tools.Geo = s.geo
 	if tripInfo != nil {
 		tools.Trip = tripInfo
 		tools.Preload(tripInfo.Places)
