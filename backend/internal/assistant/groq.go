@@ -72,7 +72,15 @@ type oaToolCall struct {
 var openAITools = func() []map[string]any {
 	var out []map[string]any
 	for _, ts := range toolSpecs {
-		params := map[string]any{"type": "object", "properties": ts.Props}
+		req := map[string]bool{}
+		for _, r := range ts.Required {
+			req[r] = true
+		}
+		props := map[string]any{}
+		for k, v := range ts.Props {
+			props[k] = nullableProp(v, req[k]) // model optional propni null yuborsa Groq sxema tekshiruvi rad etmasin
+		}
+		params := map[string]any{"type": "object", "properties": props}
 		if len(ts.Required) > 0 {
 			params["required"] = ts.Required
 		}
@@ -80,6 +88,28 @@ var openAITools = func() []map[string]any {
 	}
 	return out
 }()
+
+// nullableProp — talab qilinmagan (optional) prop turiga "null" qo'shadi, shunda model qiymatni null qilib
+// yuborsa ham Groq strict sxema tekshiruvi o'tadi (Go tomonda null bo'sh qiymatga aylanadi).
+func nullableProp(v any, required bool) any {
+	if required {
+		return v
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return v
+	}
+	t, ok := m["type"].(string)
+	if !ok {
+		return v // allaqachon massiv tur yoki yo'q — tegmaymiz
+	}
+	cp := make(map[string]any, len(m)+1)
+	for k, val := range m {
+		cp[k] = val
+	}
+	cp["type"] = []string{t, "null"}
+	return cp
+}
 
 func (g *Groq) Answer(ctx context.Context, req Request, t *Tools, emit Emit) (string, error) {
 	msgs := []oaMessage{{Role: "system", Content: systemPrompt}}

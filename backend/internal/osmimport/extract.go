@@ -19,7 +19,7 @@ var (
 	foodRe    = regexp.MustCompile(`^(restaurant|cafe)$`)
 	sightRe   = regexp.MustCompile(`^(museum|attraction|viewpoint|gallery|theme_park|zoo)$`)
 	serviceRe = regexp.MustCompile(`^(hospital|clinic|pharmacy|police|atm|bureau_de_change|fuel|charging_station|embassy)$`)
-	keepTag   = regexp.MustCompile(`^(name(:uz|:ru|:en)?|alt_name|old_name|opening_hours|phone|contact:.*|website|stars|cuisine|addr:.*|wheelchair|payment:.*|historic|tourism|amenity|wikidata|wikipedia|fee|operator|brand|fuel:.*|internet_access|rooms|beds|check_in|check_out|heritage|start_date|leisure|craft|shop|building|artwork_type|description(:uz|:ru|:en)?|healthcare|emergency|religion)$`)
+	keepTag   = regexp.MustCompile(`^(name(:uz|:ru|:en)?|alt_name|old_name|opening_hours|phone|contact:.*|website|stars|cuisine|addr:.*|wheelchair|payment:.*|historic|tourism|amenity|wikidata|wikipedia|fee|operator|brand|fuel:.*|internet_access|rooms|beds|check_in|check_out|heritage|start_date|leisure|craft|shop|building|artwork_type|description(:uz|:ru|:en)?|healthcare|emergency|religion|natural|waterway|water|boundary|place|ele)$`)
 )
 
 // classify — obyekt qaysi guruhga tushadi (bo'sh — kerak emas).
@@ -42,6 +42,17 @@ func classify(t osm.Tags) (group, kind string) {
 		return "sight", "craft:" + m["craft"]
 	case (m["leisure"] == "park" || m["leisure"] == "garden") && m["name"] != "":
 		return "sight", "leisure:" + m["leisure"]
+	// Tabiat: faqat nomlangan obyektlar (nomsiz cho'qqi/ko'l — shovqin). Tog', adir, sharshara, ko'l, qo'riqxona, kemping.
+	case (m["natural"] == "peak" || m["natural"] == "volcano" || m["natural"] == "hill" || m["natural"] == "saddle") && m["name"] != "":
+		return "sight", "natural:" + m["natural"]
+	case (m["natural"] == "waterfall" || m["waterway"] == "waterfall") && m["name"] != "":
+		return "sight", "waterfall"
+	case (m["natural"] == "water" || m["water"] == "lake" || m["water"] == "reservoir") && m["name"] != "":
+		return "sight", "natural:water"
+	case (m["leisure"] == "nature_reserve" || m["boundary"] == "national_park") && m["name"] != "":
+		return "sight", "nature_reserve"
+	case m["tourism"] == "camp_site" && m["name"] != "":
+		return "sight", "camp_site"
 	// masjidlar: faqat tarixiy/mashhurlari (har mahalla masjidi katalogga kerak emas)
 	case m["amenity"] == "place_of_worship" && m["name"] != "" && (m["wikidata"] != "" || m["wikipedia"] != "" || m["heritage"] != ""):
 		return "sight", "place_of_worship"
