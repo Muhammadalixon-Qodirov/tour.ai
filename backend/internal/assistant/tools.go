@@ -126,6 +126,16 @@ func (t *Tools) SearchPlaces(ctx context.Context, in SearchPlacesInput) (any, er
 		limit = 6 // token tejash: odatda 3-5 tasi tavsiya qilinadi
 	}
 	in.City = NormCity(in.City)
+	// Noma'lum shahar nomi (masalan "Chust", "Rishton") — alohida shahar sifatida ro'yxatda yo'q, lekin joy nomlarida
+	// uchraydi. Shahar filtri sifatida emas, nom/joy matni sifatida qidiramiz (aks holda bo'sh natija).
+	if in.City != "" {
+		if _, known := cityWords[in.City]; !known {
+			if strings.TrimSpace(in.Name) == "" {
+				in.Name = in.City
+			}
+			in.City = ""
+		}
+	}
 	f := store.PlaceFilter{City: in.City, Q: strings.TrimSpace(in.Name), Words: in.Words, Family: in.Family, Wheelchair: in.Wheelchair, MaxPrice: in.MaxPriceLevel,
 		Near: in.Near, RadiusM: in.RadiusM, Limit: 60}
 	for _, c := range in.Categories {
