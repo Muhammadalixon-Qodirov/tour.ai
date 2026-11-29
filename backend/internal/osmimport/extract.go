@@ -51,8 +51,14 @@ func classify(t osm.Tags) (group, kind string) {
 		return "sight", "natural:water"
 	case (m["leisure"] == "nature_reserve" || m["boundary"] == "national_park") && m["name"] != "":
 		return "sight", "nature_reserve"
-	case m["tourism"] == "camp_site" && m["name"] != "":
-		return "sight", "camp_site"
+	case (m["tourism"] == "camp_site" || m["tourism"] == "picnic_site" || m["tourism"] == "wilderness_hut" || m["tourism"] == "alpine_hut") && m["name"] != "":
+		return "sight", m["tourism"]
+	case (m["natural"] == "spring" || m["natural"] == "hot_spring") && m["name"] != "":
+		return "sight", "natural:" + m["natural"]
+	case (m["natural"] == "cave_entrance" || m["natural"] == "cave") && m["name"] != "":
+		return "sight", "cave"
+	case (m["natural"] == "arch" || m["natural"] == "rock" || m["natural"] == "stone" || m["natural"] == "cliff" || m["natural"] == "beach") && m["name"] != "":
+		return "sight", "natural:" + m["natural"]
 	// masjidlar: faqat tarixiy/mashhurlari (har mahalla masjidi katalogga kerak emas)
 	case m["amenity"] == "place_of_worship" && m["name"] != "" && (m["wikidata"] != "" || m["wikipedia"] != "" || m["heritage"] != ""):
 		return "sight", "place_of_worship"
