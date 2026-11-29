@@ -136,6 +136,61 @@ func (s *Store) Stay(ctx context.Context, id string) (Stay, error) {
 	return scanStay(s.DB.QueryRow(ctx, `SELECT `+stayCols+` FROM stays s WHERE s.id = $1`, id))
 }
 
+// HotelPlaces — places jadvalidan mehmonxona (category='hotel') obyektlarini Stay ko'rinishida qaytaradi
+// (masalan data.egov.uz dan kelgan rasmiy sertifikatlangan mehmonxonalar). Narx/reyting yo'q — faqat nom, joy,
+// telefon. Curated `stays` ro'yxatini to'ldirish uchun (search_stays bo'shlig'i).
+func (s *Store) HotelPlaces(ctx context.Context, f StayFilter) ([]Stay, error) {
+	args := []any{}
+	arg := func(v any) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
+	where := []string{"p.category = 'hotel'", "p.status = 'published'"}
+	if f.City != "" {
+		where = append(where, "p.city_id = "+arg(f.City))
+	}
+	if f.Q != "" {
+		where = append(where, "i.name ILIKE "+arg("%"+escapeLike(f.Q)+"%"))
+	}
+	dist := "NULL::float8"
+	order := "p.rating DESC NULLS LAST, p.id"
+	if f.Near != nil {
+		pt := "ll_to_earth(" + arg(f.Near.Lat) + ", " + arg(f.Near.Lng) + ")"
+		dist = "earth_distance(" + pt + ", ll_to_earth(p.lat, p.lng))"
+		if f.RadiusM > 0 {
+			r := arg(f.RadiusM)
+			where = append(where, "earth_box("+pt+", "+r+") @> ll_to_earth(p.lat, p.lng)", dist+" <= "+r)
+		}
+		order = dist + ", p.id"
+	}
+	if f.Limit <= 0 {
+		f.Limit = 20
+	}
+	q := `SELECT p.id, p.city_id, p.lat, p.lng, p.contacts, p.source,
+		COALESCE(jsonb_object_agg(i.lang, i.name) FILTER (WHERE i.name IS NOT NULL), '{}'::jsonb) AS names,
+		` + dist + ` AS dist
+		FROM places p JOIN place_i18n i ON i.place_id = p.id
+		WHERE ` + strings.Join(where, " AND ") + `
+		GROUP BY p.id, p.city_id, p.lat, p.lng, p.contacts, p.source
+		ORDER BY ` + order + ` LIMIT ` + arg(f.Limit)
+	rows, err := s.DB.Query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Stay{}
+	for rows.Next() {
+		var v Stay
+		var d *float64
+		if err := rows.Scan(&v.ID, &v.CityID, &v.Loc.Lat, &v.Loc.Lng, &v.Contacts, &v.Source, &v.Name, &d); err != nil {
+			return nil, err
+		}
+		v.Kind = "hotel"
+		v.Status = "published"
+		v.Trust = "public"
+		v.DistanceM = d
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
 // SaveStay — admin tahriri (to'liq yozuv). Narx qo'lda kiritilsa price_updated_at yangilanadi.
 func (s *Store) SaveStay(ctx context.Context, adminID string, v Stay, before any) error {
 	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {

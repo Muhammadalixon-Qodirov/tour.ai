@@ -15,7 +15,10 @@
     "roadKm": {
       "samarkand|tashkent": 300, "bukhara|tashkent": 570, "namangan|tashkent": 290,
       "bukhara|samarkand": 270, "namangan|samarkand": 590, "bukhara|namangan": 860,
-      "khiva|tashkent": 1050, "khiva|samarkand": 750, "bukhara|khiva": 450
+      "khiva|tashkent": 1050, "khiva|samarkand": 750, "bukhara|khiva": 450,
+      "fergana|tashkent": 310, "andijan|tashkent": 370, "nukus|tashkent": 1230,
+      "tashkent|termez": 670, "shahrisabz|tashkent": 370, "samarkand|shahrisabz": 80,
+      "andijan|fergana": 75, "fergana|namangan": 60, "andijan|namangan": 50, "bukhara|nukus": 420
     },
     "direct": {
       "samarkand|tashkent": [
@@ -46,6 +49,38 @@
       ],
       "bukhara|khiva": [
         { "mode": "bus", "durationMin": 420, "source": "est" }
+      ],
+      "fergana|tashkent": [
+        { "mode": "train", "durationMin": 330, "source": "est" },
+        { "mode": "plane", "durationMin": 70, "source": "est" },
+        { "mode": "bus", "durationMin": 360, "source": "est" }
+      ],
+      "andijan|tashkent": [
+        { "mode": "train", "durationMin": 360, "source": "est" },
+        { "mode": "plane", "durationMin": 70, "source": "est" },
+        { "mode": "bus", "durationMin": 390, "source": "est" }
+      ],
+      "nukus|tashkent": [
+        { "mode": "plane", "durationMin": 110, "source": "est" },
+        { "mode": "train", "durationMin": 1200, "source": "est" },
+        { "mode": "bus", "durationMin": 900, "source": "est" }
+      ],
+      "tashkent|termez": [
+        { "mode": "plane", "durationMin": 90, "source": "est" },
+        { "mode": "train", "durationMin": 660, "source": "est" },
+        { "mode": "bus", "durationMin": 720, "source": "est" }
+      ],
+      "samarkand|shahrisabz": [
+        { "mode": "bus", "durationMin": 120, "source": "est" }
+      ],
+      "andijan|fergana": [
+        { "mode": "bus", "durationMin": 90, "source": "est" }
+      ],
+      "fergana|namangan": [
+        { "mode": "bus", "durationMin": 90, "source": "est" }
+      ],
+      "andijan|namangan": [
+        { "mode": "bus", "durationMin": 75, "source": "est" }
       ]
     },
     "viaModes": ["train", "plane"]

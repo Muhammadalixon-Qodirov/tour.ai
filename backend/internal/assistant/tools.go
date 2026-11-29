@@ -268,6 +268,28 @@ func (t *Tools) SearchStays(ctx context.Context, in SearchStaysInput) (any, erro
 		}
 		note = "nothing under max_price_uzs; these are the nearest/best options without the price limit; compare prices yourself"
 	}
+	// Curated `stays` ni data.egov.uz rasmiy sertifikatlangan mehmonxonalari bilan to'ldiramiz (narx/reyting yo'q).
+	// Narx chegarasi yoki aniq kind so'ralgan bo'lsa qo'shmaymiz.
+	if len(list) < limit && f.MaxPrice == 0 && len(f.Kinds) == 0 {
+		hf := f
+		hf.Limit = limit - len(list)
+		if extra, herr := t.Store.HotelPlaces(ctx, hf); herr == nil && len(extra) > 0 {
+			have := map[string]bool{}
+			for _, v := range list {
+				have[i18n.Pick(v.Name, t.Lang)] = true
+			}
+			added := false
+			for _, h := range extra {
+				if !have[i18n.Pick(h.Name, t.Lang)] {
+					list = append(list, h)
+					added = true
+				}
+			}
+			if added && note == "" {
+				note = "some results are official certified hotels from data.egov.uz; price and rating are not listed for those"
+			}
+		}
+	}
 	out := []stayBrief{}
 	for _, v := range list {
 		s := stayBrief{ID: v.ID, Name: i18n.Pick(v.Name, t.Lang), Kind: v.Kind, Stars: v.Stars, Rating: v.Rating, PriceMin: v.PriceMin,
