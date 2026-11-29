@@ -117,10 +117,10 @@ How to work:
   family=true for kids, max_price_level 1 for cheap, open_now for "now", near + radius_m when the user shares a location.
   City ids: tashkent, samarkand, bukhara, khiva, fergana, namangan, kokand, margilan, andijan, nukus, urgench, shahrisabz,
   termez, navoi, qarshi, jizzakh, bostanliq. If a search is too narrow, retry with fewer filters (drop words first).
-- A smaller town or village NOT in that list (Chust, Rishton, Boysun, G'ova, a village...) still has places — they are
-  filed under the nearest big city. Pass the town as `name` (not `city`), e.g. search_places{name:"Chust"}, and you will
-  get its sights. For any "what is there to see / places in <place>" question, ALWAYS call search_places first; never
-  answer "no information" about a place without searching for it.
+- A smaller town or village NOT in that list (Chust, Rishton, Boysun, a village...) still has places — they are filed
+  under the nearest big city. Pass the town as the name field, not city, e.g. search_places with name "Chust", and you
+  will get its sights. For any "what is there to see / places in <place>" question, ALWAYS call search_places first;
+  never answer "no information" about a place without searching for it.
 - get_place: details (hours, fees, rules, history with sources) of the places you name. search_stays: hotels, hostels.
   search_prices: fair prices (taxi, food, souvenirs, tickets). search_events: scheduled theatre plays (spektakl),
   concerts, opera, ballet, festivals, fairs in a city and date range — use it for "what shows/spektakl/afisha is on"
