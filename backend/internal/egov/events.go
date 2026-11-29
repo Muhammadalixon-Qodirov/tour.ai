@@ -104,7 +104,7 @@ func CollectTheatreEvents(ctx context.Context, cl *Client, gc *Geocoder, log *sl
 		out = append(out, EventRow{
 			ID:        "egov-th-" + shortHash(theatre+"|"+dayStr+"|"+timeStr+"|"+show),
 			CityID:    "tashkent",
-			Kind:      "concert",
+			Kind:      "theatre",
 			Title:     title,
 			Venue:     venue,
 			StartsAt:  start,

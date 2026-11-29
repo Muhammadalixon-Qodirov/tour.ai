@@ -179,7 +179,7 @@ var toolSpecs = []toolSpec{
 		}, []string{"city"}),
 	spec("get_trip", "The user's current trip plan when the context line has trip_id: days with dates, stops (arrival time, name, place_id, duration, how to get there, status, reason), cost per person per day, start point, arrival and preparation. No input.",
 		map[string]any{}, nil),
-	spec("search_events", "Scheduled events in a city between two dates: theatre performances and plays (spektakl, repertoire), concerts, opera, ballet, festivals, fairs, exhibitions, sport. Use this for any 'what shows/plays/spektakl/concert/afisha is on' question. Default: from today for 14 days.",
+	spec("search_events", "Scheduled events in a city between two dates, each with a kind (theatre = plays/spektakl/opera/ballet, concert, festival, fair, exhibition, sport). Use this for any 'what shows/plays/spektakl/concert/afisha is on' question; a kind 'theatre' event is a theatre play. Default: from today for 14 days.",
 		map[string]any{
 			"city": map[string]any{"type": "string"},
 			"from": map[string]any{"type": "string", "description": "YYYY-MM-DD"},
