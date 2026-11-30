@@ -25,6 +25,7 @@ import (
 	"yoldosh/internal/diary"
 	"yoldosh/internal/geo"
 	"yoldosh/internal/i18n"
+	"yoldosh/internal/livefill"
 	"yoldosh/internal/mail"
 	"yoldosh/internal/media"
 	"yoldosh/internal/platform"
@@ -50,6 +51,7 @@ type Server struct {
 	lens    *pricing.Groq   // nil — kalit yo'q (/lens/identify 503)
 	markets *pricing.Searcher
 	stt     *speech.STT // nil — STT yo'q (503)
+	live    livefill.Provider // nil — Google Places kaliti yo'q (joy ochilganda jonli boyitish o'chiq)
 	// Lens vision va joy moslash natijalari keshi (rasm xeshi + joylashuv), 6 soat
 	lensCache *lensMemo
 }
@@ -71,6 +73,10 @@ func NewServer(cfg platform.Config, st *store.Store) *Server {
 	s.markets = pricing.NewSearcher(cfg.MarketProxy, cfg.MarketFetchURL)
 	pricing.SetUzum(cfg.UzumBearer, os.Getenv("UZUM_CLIENT_NAME"), os.Getenv("UZUM_CLIENT_VERSION"))
 	s.stt = speech.New(cfg.STTRelaySocket, cfg.STTKotibURL, cfg.GroqKey)
+	s.live = livefill.New(cfg.GooglePlacesKey)
+	if s.live != nil {
+		slog.Info("jonli boyitish yoqildi (joy ochilganda rasm/reyting)", "manba", s.live.Source())
+	}
 	s.ai = assistant.New(cfg.AnthropicKey, cfg.GroqKey, cfg.AIModel, cfg.AIEffort)
 	if s.ai != nil {
 		slog.Info("AI yordamchi yoqildi", "model", s.ai.Name())
@@ -120,6 +126,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/v1/places/{id}/nearby", s.optionalUser(s.rate("public", 600, http.HandlerFunc(s.placeNearby))))
 	pub("GET /api/v1/discover/nearby", s.discoverNearby)
 	mux.Handle("GET /api/v1/explore", s.optionalUser(s.rate("public", 600, http.HandlerFunc(s.explore))))
+	mux.Handle("GET /api/v1/places/{id}/live", s.rateIP("live", 30, http.HandlerFunc(s.placeLive)))
 	pub("GET /api/v1/geofences", s.geofences)
 	pub("GET /api/v1/prices", s.listPrices)
 	mux.Handle("POST /api/v1/prices/reports", s.optionalUser(s.rate("price-report", 10, http.HandlerFunc(s.reportPrice))))
