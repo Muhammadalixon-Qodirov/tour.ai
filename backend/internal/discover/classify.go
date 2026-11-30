@@ -60,7 +60,6 @@ var osmRules = []struct {
 	{"leisure", "trampoline_park", "entertainment", 0.88},
 	{"leisure", "escape_game", "entertainment", 0.85},
 	{"leisure", "miniature_golf", "entertainment", 0.82},
-	{"leisure", "sports_centre", "entertainment", 0.6},
 	{"leisure", "dance", "entertainment", 0.6},
 	{"amenity", "cinema", "entertainment", 0.92},
 	{"amenity", "nightclub", "entertainment", 0.82},
