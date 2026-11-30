@@ -648,6 +648,12 @@ func (s *Server) planAndSave(w http.ResponseWriter, r *http.Request, req tripReq
 		s.internalError(w, r, err)
 		return nil, false
 	}
+	// Foydalanuvchi didini o'rganish: saqlagan/baholagan/ovoz bergan joylaridan kategoriya moyilligini qo'shamiz.
+	if uid := userOf(r); uid != "" && prefs.Affinity == nil {
+		if taste, terr := s.store.UserTaste(ctx, uid); terr == nil {
+			prefs.Affinity = taste
+		}
+	}
 	days, err := planner.Plan(prefs, plannerCity(city, avg), cands)
 	if errors.Is(err, planner.ErrImpossible) {
 		writeError(w, r, http.StatusUnprocessableEntity, "route_impossible", false)

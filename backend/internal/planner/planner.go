@@ -31,6 +31,7 @@ const (
 	LandmarkBonus      = 2.5       // kvotadan keyingi joylarda mashhur joy ustun
 	BulkPenalty        = 2.0       // OSM importi (jamoa tanlamagan): bitta qiziqish mosligicha past
 	BoostWeight        = 4.0       // guruh ovozi (0..1) ball qo'shadi
+	TasteWeight        = 1.5       // foydalanuvchi didi (kategoriya moyilligi) ballga ta'siri
 	TargetNoveltyShare = 1.0 / 3.0 // generatsiyada maqsad (kontrakt minimumi domain.MinNoveltyShare = 0.25)
 	MealCost           = 60000     // tushlik, kishi boshiga, so'm (byudjet hisobi)
 
@@ -92,6 +93,9 @@ type Prefs struct {
 	WithKids   bool
 	Boost      map[string]float64 // guruh ovozlari: 0..1 (ko'pchilik yoqtirgan joy ustun)
 	Exclude    map[string]bool    // guruh ko'pchiligi rad etgan joylar
+	// Affinity — foydalanuvchi didini o'rganish: kategoriya -> moyillik bali (saqlagan/baholagan/ovoz bergan
+	// joylaridan hisoblanadi). Musbat = yoqtiradi, manfiy = o'tkazib yuboradi. Ilovani ko'p ishlatsa, aniqroq.
+	Affinity map[string]float64
 
 	BudgetPerDay int64 // kishi boshiga kuniga, so'm; 0 = cheklovsiz
 	IsResident   bool  // kirish narxi mahalliy tarifda
@@ -199,7 +203,7 @@ func newPlanner(p Prefs, city City, cands []Candidate) *planner {
 		if domain.DistanceM(city.Center, c.Loc) > ReachM || !pl.openOnSomeDay(c) {
 			continue
 		}
-		pl.score[c.ID] = PickScore(c, p.Interests) + p.Boost[c.ID]*BoostWeight
+		pl.score[c.ID] = PickScore(c, p.Interests) + p.Boost[c.ID]*BoostWeight + p.Affinity[c.Category]*TasteWeight
 		if c.isFood() {
 			pl.meals = append(pl.meals, c)
 		} else {

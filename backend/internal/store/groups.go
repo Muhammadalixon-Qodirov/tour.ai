@@ -259,3 +259,35 @@ func (s *Store) SetTripGroup(ctx context.Context, tripID, groupID uuid.UUID) err
 	_, err := s.DB.Exec(ctx, `UPDATE trips SET group_id = $2 WHERE id = $1`, tripID, groupID)
 	return err
 }
+
+// UserTaste — foydalanuvchi didini o'rganish: har joy kategoriyasi uchun moyillik bali, uning
+// baholagan (visits.rating), saqlagan (saved_places) va ovoz bergan (group_votes) joylaridan hisoblanadi.
+// Musbat = yoqtiradi, manfiy = o'tkazib yuboradi. Signal yo'q bo'lsa bo'sh xarita (tavsiyaga ta'sir qilmaydi).
+func (s *Store) UserTaste(ctx context.Context, userID string) (map[string]float64, error) {
+	if userID == "" {
+		return nil, nil
+	}
+	rows, err := s.DB.Query(ctx, `
+		SELECT p.category, sum(t.w)
+		FROM (
+			SELECT place_id, CASE rating WHEN 5 THEN 1.5 WHEN 4 THEN 1.0 WHEN 3 THEN 0.2 WHEN 2 THEN -1.0 WHEN 1 THEN -1.5 ELSE 0 END AS w
+				FROM visits WHERE user_id = $1 AND rating IS NOT NULL
+			UNION ALL SELECT place_id, 1.0 FROM saved_places WHERE user_id = $1
+			UNION ALL SELECT place_id, CASE WHEN vote > 0 THEN 0.8 WHEN vote < 0 THEN -0.8 ELSE 0 END FROM group_votes WHERE user_id = $1
+		) t JOIN places p ON p.id = t.place_id
+		GROUP BY p.category`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]float64{}
+	for rows.Next() {
+		var cat string
+		var aff float64
+		if err := rows.Scan(&cat, &aff); err != nil {
+			return nil, err
+		}
+		out[cat] = max(-2.0, min(3.0, aff)) // cheklov: bitta kategoriya haddan tashqari ustun bo'lmasin
+	}
+	return out, rows.Err()
+}
