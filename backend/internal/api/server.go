@@ -252,7 +252,19 @@ func (s *Server) Handler() http.Handler {
 		writeError(w, r, http.StatusNotFound, "not_found", false)
 	})
 
-	return s.recoverer(s.logRequests(s.cors(s.withLang(mux))))
+	return s.recoverer(s.securityHeaders(s.logRequests(s.cors(s.withLang(mux)))))
+}
+
+// securityHeaders — barcha javoblarga himoya sarlavhalari (defense-in-depth):
+// nosniff (MIME-sniffing yo'q), DENY (iframe'ga joylab bo'lmaydi — clickjacking yo'q), referrer yuborilmaydi.
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
