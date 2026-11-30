@@ -7,14 +7,19 @@ func TestPlaceLiveDisabled(t *testing.T) {
 	testAPI.limiter = NewLimiter()
 	c := newClient(t, "live-device-0001")
 	var res struct {
-		Enabled bool `json:"enabled"`
-		Found   bool `json:"found"`
+		Enabled    bool             `json:"enabled"`
+		Found      bool             `json:"found"`
+		PhotoLinks []map[string]any `json:"photoLinks"`
 	}
 	if code := c.do("GET", "/api/v1/places/registan/live", nil, &res); code != 200 {
 		t.Fatalf("live: %d", code)
 	}
 	if res.Enabled {
 		t.Fatal("kalitsiz enabled:false bo'lishi kerak edi")
+	}
+	// Rasm yo'q — tashqi xaritada "rasmlarni ko'rish" havolalari berilishi kerak.
+	if len(res.PhotoLinks) == 0 {
+		t.Fatal("rasmsiz joy uchun photoLinks bo'lishi kerak")
 	}
 	// Yo'q joy → 404.
 	var e struct{ Error apiError }

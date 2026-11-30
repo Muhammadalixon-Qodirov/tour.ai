@@ -1,11 +1,15 @@
 package api
 
 import (
+	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
+	"yoldosh/internal/domain"
 	"yoldosh/internal/store"
 )
 
@@ -30,6 +34,9 @@ type liveResp struct {
 	Rating  *float64      `json:"rating,omitempty"`
 	OpenNow *bool         `json:"openNow,omitempty"`
 	Source  string        `json:"source,omitempty"`
+	// PhotoLinks — rasm yo'q bo'lsa foydalanuvchini tashqi xaritaga yo'naltirish (Yandex/2GIS/Google).
+	// Hamisha beriladi: rasm bo'lmasa (yoki funksiya o'chiq bo'lsa) frontend shu tugmalarni ko'rsatadi.
+	PhotoLinks []nearbyLinkDTO `json:"photoLinks,omitempty"`
 }
 
 // GET /api/v1/places/{id}/live
@@ -46,28 +53,34 @@ func (s *Server) placeLive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	resp := s.liveData(ctx, p, id)
+	// Rasm bo'lmasa — tashqi xaritada rasmlarni ko'rish havolalari (hamma joy uchun, bepul).
+	if resp.Photo == nil {
+		resp.PhotoLinks = photoSearchLinks(p.Name, p.Loc)
+	}
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// liveData — keshdan yoki tashqi manbadan jonli ma'lumot (rasm/reyting/hozir ochiq).
+func (s *Server) liveData(ctx context.Context, p store.Place, id string) liveResp {
 	// Kesh: yangi bo'lsa shuni qaytaramiz (tashqi chaqiruvsiz).
 	if ext, ok, err := s.store.ExternalPlace(ctx, id); err == nil && ok && time.Since(ext.FetchedAt) < livePhotoTTL {
-		s.writeLive(w, r, fromCache(ext))
-		return
+		return fromCache(ext)
 	} else if err != nil {
-		s.internalError(w, r, err)
-		return
+		slog.Warn("livefill cache read", "place", id, "err", err)
 	}
 
-	// Kalit yo'q — funksiya o'chiq.
+	// Kalit yo'q — funksiya o'chiq (deep-link baribir beriladi).
 	if s.live == nil {
-		writeJSON(w, http.StatusOK, liveResp{Enabled: false})
-		return
+		return liveResp{Enabled: false}
 	}
 
 	res, err := s.live.Lookup(ctx, p.Name, p.Loc)
 	if err != nil {
-		// Tashqi manba xatosi — bu asosiy funksiya emas, 500 bermaymiz; keshga topilmadi deb yozib qo'ymaymiz
-		// (keyingi urinishda qayta tekshirsin), shunchaki bo'sh javob.
+		// Tashqi manba xatosi — asosiy funksiya emas; keshga yozmaymiz (keyin qayta urinsin).
 		slog.Warn("livefill lookup", "place", id, "err", err)
-		writeJSON(w, http.StatusOK, liveResp{Enabled: true, Found: false, Source: s.live.Source()})
-		return
+		return liveResp{Enabled: true, Found: false, Source: s.live.Source()}
 	}
 
 	ext := store.External{PlaceID: id, Source: res.Source, Found: res.Found, Rating: res.Rating, OpenNow: res.OpenNow}
@@ -81,17 +94,27 @@ func (s *Server) placeLive(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := s.store.SaveExternal(ctx, ext); err != nil {
-		s.internalError(w, r, err)
-		return
+		slog.Warn("livefill cache save", "place", id, "err", err)
 	}
 	out := fromCache(ext)
 	out.OpenNow = res.OpenNow // yangi olindi — "hozir ochiq" ishonchli
-	s.writeLive(w, r, out)
+	return out
 }
 
-func (s *Server) writeLive(w http.ResponseWriter, r *http.Request, resp liveResp) {
-	w.Header().Set("Cache-Control", "public, max-age=300")
-	writeJSON(w, http.StatusOK, resp)
+// photoSearchLinks — joy nomi bo'yicha tashqi xaritalarda "rasmlarni ko'rish" havolalari (Yandex 66 ta rasm shu yerda).
+func photoSearchLinks(name string, loc domain.LatLng) []nearbyLinkDTO {
+	lat, lng := fmt.Sprintf("%.6f", loc.Lat), fmt.Sprintf("%.6f", loc.Lng)
+	q := url.QueryEscape(name)
+	yWeb := fmt.Sprintf("https://yandex.uz/maps/?mode=search&text=%s&ll=%s,%s&z=17", q, lng, lat)
+	yApp := fmt.Sprintf("yandexmaps://maps.yandex.ru/?mode=search&text=%s&ll=%s,%s&z=17", q, lng, lat)
+	gWeb := fmt.Sprintf("https://2gis.uz/search/%s?m=%s,%s/17", url.PathEscape(name), lng, lat)
+	gApp := fmt.Sprintf("dgis://2gis.ru/search/%s", url.PathEscape(name))
+	ggWeb := fmt.Sprintf("https://www.google.com/maps/search/%s/@%s,%s,17z", url.PathEscape(name), lat, lng)
+	return []nearbyLinkDTO{
+		{Provider: "yandex_maps", App: strp(yApp), Web: strp(yWeb)},
+		{Provider: "2gis", App: strp(gApp), Web: strp(gWeb)},
+		{Provider: "google_maps", Web: strp(ggWeb)},
+	}
 }
 
 // fromCache — keshlangan yozuvdan javob (openNow faqat yangi bo'lsa ishonchli).
