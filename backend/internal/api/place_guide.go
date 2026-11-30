@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"yoldosh/internal/assistant"
@@ -11,6 +12,73 @@ import (
 	"yoldosh/internal/i18n"
 	"yoldosh/internal/store"
 )
+
+// ---------- "Yaqin atrofda ko'proq" — tashqi xaritalarda qidiruv deep-link ----------
+// Bazadagi joylar yetarli bo'lmasa, foydalanuvchini joylashuvi bo'yicha Yandex/2GIS/Google'da o'sha kategoriya
+// qidiruviga yo'naltiradi (ma'lumot nusxalanmaydi, saqlanmaydi — faqat havola). Harakat talab qiladigan tugma.
+
+// mapQuery — kategoriya -> xarita qidiruv so'zi (Yandex/2GIS CIS'da ruscha so'zlarni yaxshi tushunadi).
+var mapQuery = map[string][2]string{ // {ruscha qidiruv, inglizcha qidiruv (google uchun ham bo'ladi)}
+	"restaurant":    {"ресторан", "restaurant"},
+	"cafe":          {"кафе", "cafe"},
+	"bazaar":        {"базар", "bazaar market"},
+	"entertainment": {"развлечения", "entertainment"},
+	"hotel":         {"гостиница", "hotel"},
+	"museum":        {"музей", "museum"},
+	"monument":      {"достопримечательности", "landmark"},
+	"mosque":        {"мечеть", "mosque"},
+	"gallery":       {"галерея", "gallery"},
+	"theatre":       {"театр", "theatre"},
+	"park":          {"парк", "park"},
+	"viewpoint":     {"смотровая площадка", "viewpoint"},
+	"workshop":      {"ремесленная мастерская", "craft workshop"},
+	"ecovillage":    {"база отдыха", "resort"},
+}
+
+type nearbyLinkDTO struct {
+	Provider string  `json:"provider"` // yandex_maps | 2gis | google_maps
+	App      *string `json:"app,omitempty"`
+	Web      *string `json:"web"`
+}
+
+// nearbyMapLinks — joylashuv + kategoriya bo'yicha tashqi xaritalarda qidiruv havolalari.
+func nearbyMapLinks(loc domain.LatLng, category string) []nearbyLinkDTO {
+	ru, en := "достопримечательности", "places to visit"
+	if q, ok := mapQuery[category]; ok {
+		ru, en = q[0], q[1]
+	}
+	lat := fmt.Sprintf("%.6f", loc.Lat)
+	lng := fmt.Sprintf("%.6f", loc.Lng)
+	qru := url.QueryEscape(ru)
+	// Yandex va 2GIS: markaz "lng,lat"; ruscha so'rov ular uchun yaxshiroq.
+	yWeb := fmt.Sprintf("https://yandex.uz/maps/?mode=search&text=%s&ll=%s,%s&z=15", qru, lng, lat)
+	yApp := fmt.Sprintf("yandexmaps://maps.yandex.ru/?mode=search&text=%s&ll=%s,%s&z=15", qru, lng, lat)
+	gWeb := fmt.Sprintf("https://2gis.uz/search/%s?m=%s,%s/15", url.PathEscape(ru), lng, lat)
+	gApp := fmt.Sprintf("dgis://2gis.ru/search/%s", url.PathEscape(ru))
+	// Google: markaz "lat,lng".
+	ggWeb := fmt.Sprintf("https://www.google.com/maps/search/%s/@%s,%s,15z", url.PathEscape(en), lat, lng)
+	return []nearbyLinkDTO{
+		{Provider: "yandex_maps", App: strp(yApp), Web: strp(yWeb)},
+		{Provider: "2gis", App: strp(gApp), Web: strp(gWeb)},
+		{Provider: "google_maps", Web: strp(ggWeb)},
+	}
+}
+
+// GET /api/v1/discover/nearby?lat=..&lng=..&category=..  — "yaqin atrofda ko'proq" havolalari.
+func (s *Server) discoverNearby(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	loc, ok := parseLatLng(q.Get("lat") + "," + q.Get("lng"))
+	if !ok || !loc.Valid() {
+		writeError(w, r, http.StatusBadRequest, "bad_request", false)
+		return
+	}
+	cat := q.Get("category")
+	if cat != "" && !domain.ValidCategory(cat) {
+		cat = "" // noma'lum kategoriya — umumiy qidiruv
+	}
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	writeJSON(w, http.StatusOK, map[string]any{"category": cat, "links": nearbyMapLinks(loc, cat)})
+}
 
 // GET /places/{id}/guide?from=lat,lng — joy kartochkasi uchun "hammasi bir joyda": qanday boriladi (piyoda, taksi narxi,
 // boshqa shahardan poyezd/avtobus), kirish narxi va ish vaqti, yaqin ovqat (o'rtacha narxlar bilan), turar joy, xizmatlar

@@ -118,6 +118,7 @@ func (s *Server) Handler() http.Handler {
 	pub("GET /api/v1/places/{id}/reviews", s.placeReviews)
 	mux.Handle("GET /api/v1/places/{id}/guide", s.optionalUser(s.rate("public", 600, http.HandlerFunc(s.placeGuide))))
 	mux.Handle("GET /api/v1/places/{id}/nearby", s.optionalUser(s.rate("public", 600, http.HandlerFunc(s.placeNearby))))
+	pub("GET /api/v1/discover/nearby", s.discoverNearby)
 	pub("GET /api/v1/geofences", s.geofences)
 	pub("GET /api/v1/prices", s.listPrices)
 	mux.Handle("POST /api/v1/prices/reports", s.optionalUser(s.rate("price-report", 10, http.HandlerFunc(s.reportPrice))))
