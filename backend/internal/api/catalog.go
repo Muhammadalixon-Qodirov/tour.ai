@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"html"
 	"net/http"
 	"slices"
 	"strconv"
@@ -525,9 +524,27 @@ func (s *Server) placeholder(w http.ResponseWriter, r *http.Request) {
 		"workshop": "#8a5a2b", "gallery": "#c93f7a", "restaurant": "#b03a2e", "cafe": "#7b5e3b", "park": "#3a8f3a",
 		"viewpoint": "#2f6fd1", "ecovillage": "#5b8c2a", "theatre": "#8e3b6a", "city": "#0f8f7e", "event": "#a8551f",
 		"hotel": "#2b5c8a", "boutique": "#7a4b8c", "guesthouse": "#a0602a", "hostel": "#3a7d5c", "motel": "#6b6b6b", "apartment": "#466b8f"}
+	// Kategoriya ikonkasi (til-neytral): so'z o'rniga chiroyli belgi.
+	icons := map[string]string{"monument": "🏛", "museum": "🏺", "mosque": "🕌", "bazaar": "🛍", "workshop": "🧵",
+		"gallery": "🖼", "restaurant": "🍽", "cafe": "☕", "park": "🌳", "viewpoint": "⛰", "ecovillage": "🏕",
+		"theatre": "🎭", "city": "🏙", "event": "🎫", "hotel": "🏨", "boutique": "🏨", "guesthouse": "🏡",
+		"hostel": "🛏", "motel": "🏨", "apartment": "🏢"}
+	col := colors[name]
+	if col == "" {
+		col = "#5a6b7a"
+	}
+	icon := icons[name]
+	if icon == "" {
+		icon = "📍"
+	}
 	w.Header().Set("Content-Type", "image/svg+xml")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
-	fmt.Fprintf(w, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"><rect width="800" height="500" fill="%s"/>`+
-		`<text x="400" y="265" font-family="sans-serif" font-size="44" fill="#fff" fill-opacity="0.85" text-anchor="middle">%s</text></svg>`,
-		colors[name], html.EscapeString(name))
+	// Gradient fon + markazdagi ikonka: rasmsiz joy ham chiroyli, atayin ko'rinadi (bo'sh emas).
+	fmt.Fprintf(w, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">`+
+		`<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">`+
+		`<stop offset="0" stop-color="%s" stop-opacity="0.92"/><stop offset="1" stop-color="%s"/></linearGradient></defs>`+
+		`<rect width="800" height="500" fill="url(#g)"/>`+
+		`<circle cx="400" cy="235" r="96" fill="#fff" fill-opacity="0.14"/>`+
+		`<text x="400" y="275" font-size="104" text-anchor="middle">%s</text></svg>`,
+		col, col, icon)
 }
