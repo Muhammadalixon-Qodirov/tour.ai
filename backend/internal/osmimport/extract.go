@@ -42,6 +42,15 @@ func classify(t osm.Tags) (group, kind string) {
 		return "sight", "craft:" + m["craft"]
 	case (m["leisure"] == "park" || m["leisure"] == "garden") && m["name"] != "":
 		return "sight", "leisure:" + m["leisure"]
+	// Ko'ngilochar: bowling, muz-uchish, akvapark, attraksionlar, kvest, miniatura-golf...
+	case m["name"] != "" && (m["leisure"] == "bowling_alley" || m["leisure"] == "ice_rink" || m["leisure"] == "water_park" ||
+		m["leisure"] == "amusement_arcade" || m["leisure"] == "trampoline_park" || m["leisure"] == "escape_game" ||
+		m["leisure"] == "miniature_golf" || m["leisure"] == "sports_centre"):
+		return "sight", "leisure:" + m["leisure"]
+	case m["name"] != "" && m["tourism"] == "theme_park":
+		return "sight", "theme_park"
+	case m["name"] != "" && (m["amenity"] == "cinema" || m["amenity"] == "nightclub" || m["amenity"] == "karaoke" || m["amenity"] == "karaoke_box"):
+		return "sight", "amenity:" + m["amenity"]
 	// Tabiat: faqat nomlangan obyektlar (nomsiz cho'qqi/ko'l — shovqin). Tog', adir, sharshara, ko'l, qo'riqxona, kemping.
 	case (m["natural"] == "peak" || m["natural"] == "volcano" || m["natural"] == "hill" || m["natural"] == "saddle") && m["name"] != "":
 		return "sight", "natural:" + m["natural"]

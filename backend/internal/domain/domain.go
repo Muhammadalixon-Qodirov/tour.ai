@@ -23,7 +23,7 @@ func (n Novelty) IsNovel() bool { return n == NoveltyNew || n == NoveltyHidden }
 var Interests = []string{"history", "food", "nature", "craft", "art", "architecture", "shopping", "nightlife"}
 
 var Categories = []string{"monument", "museum", "mosque", "bazaar", "workshop", "gallery",
-	"restaurant", "cafe", "park", "viewpoint", "ecovillage", "theatre", "hotel"}
+	"restaurant", "cafe", "park", "viewpoint", "ecovillage", "theatre", "hotel", "entertainment"}
 
 func ValidInterest(s string) bool { return slices.Contains(Interests, s) }
 func ValidCategory(s string) bool { return slices.Contains(Categories, s) }
@@ -39,19 +39,20 @@ func IsLodging(c string) bool { return c == "hotel" }
 
 // CategoryInterests — kategoriya qaysi qiziqishlarga tabiiy mos keladi.
 var CategoryInterests = map[string][]string{
-	"monument":   {"history", "architecture"},
-	"museum":     {"history", "art"},
-	"mosque":     {"history", "architecture"},
-	"bazaar":     {"food", "shopping", "craft"},
-	"workshop":   {"craft", "art", "shopping"},
-	"gallery":    {"art"},
-	"restaurant": {"food"},
-	"cafe":       {"food", "nightlife"},
-	"park":       {"nature"},
-	"viewpoint":  {"nature", "architecture"},
-	"ecovillage": {"nature", "craft", "food"},
-	"theatre":    {"art", "nightlife"},
-	"hotel":      {}, // mehmonxona qiziqishga bog'lanmaydi (joylashish turi)
+	"monument":      {"history", "architecture"},
+	"museum":        {"history", "art"},
+	"mosque":        {"history", "architecture"},
+	"bazaar":        {"food", "shopping", "craft"},
+	"workshop":      {"craft", "art", "shopping"},
+	"gallery":       {"art"},
+	"restaurant":    {"food"},
+	"cafe":          {"food", "nightlife"},
+	"park":          {"nature"},
+	"viewpoint":     {"nature", "architecture"},
+	"ecovillage":    {"nature", "craft", "food"},
+	"theatre":       {"art", "nightlife"},
+	"hotel":         {},            // mehmonxona qiziqishga bog'lanmaydi (joylashish turi)
+	"entertainment": {"nightlife"}, // ko'ngilochar: bowling, muz-uchish, kino, akvapark...
 }
 
 type LatLng struct {

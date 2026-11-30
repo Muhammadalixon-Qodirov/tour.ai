@@ -522,12 +522,12 @@ func (s *Server) placeholder(w http.ResponseWriter, r *http.Request) {
 	}
 	colors := map[string]string{"monument": "#b5651d", "museum": "#6d4c8d", "mosque": "#1f7a8c", "bazaar": "#c27a06",
 		"workshop": "#8a5a2b", "gallery": "#c93f7a", "restaurant": "#b03a2e", "cafe": "#7b5e3b", "park": "#3a8f3a",
-		"viewpoint": "#2f6fd1", "ecovillage": "#5b8c2a", "theatre": "#8e3b6a", "city": "#0f8f7e", "event": "#a8551f",
+		"viewpoint": "#2f6fd1", "ecovillage": "#5b8c2a", "theatre": "#8e3b6a", "entertainment": "#d4792b", "city": "#0f8f7e", "event": "#a8551f",
 		"hotel": "#2b5c8a", "boutique": "#7a4b8c", "guesthouse": "#a0602a", "hostel": "#3a7d5c", "motel": "#6b6b6b", "apartment": "#466b8f"}
 	// Kategoriya ikonkasi (til-neytral): so'z o'rniga chiroyli belgi.
 	icons := map[string]string{"monument": "🏛", "museum": "🏺", "mosque": "🕌", "bazaar": "🛍", "workshop": "🧵",
 		"gallery": "🖼", "restaurant": "🍽", "cafe": "☕", "park": "🌳", "viewpoint": "⛰", "ecovillage": "🏕",
-		"theatre": "🎭", "city": "🏙", "event": "🎫", "hotel": "🏨", "boutique": "🏨", "guesthouse": "🏡",
+		"theatre": "🎭", "entertainment": "🎳", "city": "🏙", "event": "🎫", "hotel": "🏨", "boutique": "🏨", "guesthouse": "🏡",
 		"hostel": "🛏", "motel": "🏨", "apartment": "🏢"}
 	col := colors[name]
 	if col == "" {

@@ -120,7 +120,8 @@ Conversation basics (answer these directly, without tools, and NEVER with the "n
 
 How to work:
 - Call search_places with the filters the request implies: categories (restaurant, cafe, museum, monument, mosque, bazaar,
-  workshop, gallery, park, viewpoint, ecovillage, theatre), words for dishes or features (e.g. ["osh","plov","palov"]),
+  workshop, gallery, park, viewpoint, ecovillage, theatre, entertainment — bowling, ice rink, cinema, water park,
+  arcade, karting, karaoke, for fun or killing time), words for dishes or features (e.g. ["osh","plov","palov"]),
   family=true for kids, max_price_level 1 for cheap, open_now for "now", near + radius_m when the user shares a location.
   City ids: tashkent, samarkand, bukhara, khiva, fergana, namangan, kokand, margilan, andijan, nukus, urgench, shahrisabz,
   termez, navoi, qarshi, jizzakh, bostanliq. If a search is too narrow, retry with fewer filters (drop words first).
