@@ -345,3 +345,34 @@ func Compute(prices []int64) (Stats, []int64) {
 	}
 	return st, kept
 }
+
+// MarketQuote — bitta marketdagi matnli so'rov natijasi: so'rovga mos e'lonlar + statistika.
+type MarketQuote struct {
+	Market   Market
+	Stats    Stats
+	Listings []Listing // so'rovga mos, arzondan qimmatga saralangan
+	Err      error
+}
+
+// Quote — matnli (lens'siz) narx so'rovi: har marketda qidiradi (Search), so'rovga mos e'lonlarni
+// evristika bilan saralaydi va chetga chiqqan narxlarni olib tashlab o'rtacha/median beradi (Compute).
+// Rasm orqali aniqlangan buyum uchun lens oqimi ishlatiladi; bu esa foydalanuvchi yozgan nom uchun.
+func (s *Searcher) Quote(ctx context.Context, q string) []MarketQuote {
+	results := s.Search(ctx, q)
+	out := make([]MarketQuote, len(results))
+	for i, r := range results {
+		keep := heuristicRelevant(q, r.Listings)
+		ls := make([]Listing, 0, len(r.Listings))
+		prices := make([]int64, 0, len(r.Listings))
+		for j, l := range r.Listings {
+			if j < len(keep) && keep[j] && l.Price > 0 {
+				ls = append(ls, l)
+				prices = append(prices, l.Price)
+			}
+		}
+		st, _ := Compute(prices)
+		sort.Slice(ls, func(a, b int) bool { return ls[a].Price < ls[b].Price })
+		out[i] = MarketQuote{Market: r.Market, Stats: st, Listings: ls, Err: r.Err}
+	}
+	return out
+}

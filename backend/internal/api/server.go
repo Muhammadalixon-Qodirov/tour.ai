@@ -130,6 +130,8 @@ func (s *Server) Handler() http.Handler {
 	pub("GET /api/v1/geofences", s.geofences)
 	pub("GET /api/v1/prices", s.listPrices)
 	mux.Handle("POST /api/v1/prices/reports", s.optionalUser(s.rate("price-report", 10, http.HandlerFunc(s.reportPrice))))
+	// Bozor narxi (matn bo'yicha): tashqi marketlarga chiqadi — IP bo'yicha qattiqroq cheklov.
+	mux.Handle("GET /api/v1/prices/market", s.rateIP("price-market", 30, http.HandlerFunc(s.priceMarket)))
 	pub("GET /api/v1/events", s.listEvents)
 	pub("GET /api/v1/services", s.listServices)
 	pub("GET /api/v1/stays", s.listStays)
