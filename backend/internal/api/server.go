@@ -168,6 +168,18 @@ func (s *Server) Handler() http.Handler {
 	user("DELETE /api/v1/groups/{id}/members/me", s.leaveGroup)
 	mux.Handle("POST /api/v1/groups/{id}/trip", s.requireUser(s.rate("trips", 6, http.HandlerFunc(s.groupTrip))))
 
+	// Paketlar (likopcha): o'ziga mos joylarni yig'ish, ulashish, safarga aylantirish, ko'chirib olish.
+	user("POST /api/v1/packages", s.createPackage)
+	user("GET /api/v1/packages", s.listPackages)
+	user("GET /api/v1/packages/public", s.publicPackages)
+	user("GET /api/v1/packages/{id}", s.getPackage)
+	user("PATCH /api/v1/packages/{id}", s.patchPackage)
+	user("DELETE /api/v1/packages/{id}", s.deletePackage)
+	user("POST /api/v1/packages/{id}/places", s.addPackagePlace)
+	user("DELETE /api/v1/packages/{id}/places/{placeId}", s.removePackagePlace)
+	mux.Handle("POST /api/v1/packages/{id}/copy", s.requireUser(s.rate("general", 120, http.HandlerFunc(s.copyPackage))))
+	mux.Handle("POST /api/v1/packages/{id}/trip", s.requireUser(s.rate("trips", 6, http.HandlerFunc(s.packageTrip))))
+
 	// sayohat kundaligi
 	mux.Handle("POST /api/v1/diary/photos", s.requireUser(s.rate("photos", 60, http.HandlerFunc(s.uploadDiaryPhoto))))
 	user("DELETE /api/v1/diary/photos/{id}", s.deleteDiaryPhoto)
