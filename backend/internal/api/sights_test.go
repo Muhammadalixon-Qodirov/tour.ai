@@ -34,6 +34,10 @@ func TestIsSight(t *testing.T) {
 // Kartadagi son = ilova ro'yxati (/places, 50 tadan, isSight).
 func TestSightsCountMatchesAppList(t *testing.T) {
 	testAPI.limiter = NewLimiter()
+	// oldingi testlar joy qo'shgan bo'lishi mumkin — son keshini tozalaymiz (prodda kesh 15 daqiqada yangilanadi)
+	testAPI.sights.mu.Lock()
+	testAPI.sights.at, testAPI.sights.vals = nil, nil
+	testAPI.sights.mu.Unlock()
 	c := newClient(t, "sights-count-device-01")
 	var cities []struct {
 		ID          string `json:"id"`
