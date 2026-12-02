@@ -113,7 +113,13 @@ func (s *Server) listPackages(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]packageDTO, 0, len(ps))
 	for _, p := range ps {
-		d, _ := s.packageDTO(r, p, false)
+		// ichidagi joylar ham — "Qaysi paketga qo'shamiz?" oynasida paketlar rasmi va nomi bilan farqlanadi,
+		// joy allaqachon bormi ham ko'rinadi.
+		d, err := s.packageDTO(r, p, true)
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
 		out = append(out, d)
 	}
 	writeJSON(w, http.StatusOK, out)
