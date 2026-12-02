@@ -216,6 +216,7 @@ func (s *Server) offlinePack(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
+	summaries = cleanPlaces(summaries)
 	ids := make([]string, len(summaries))
 	for i, p := range summaries {
 		ids[i] = p.ID

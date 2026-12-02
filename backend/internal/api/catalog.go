@@ -334,7 +334,7 @@ func (s *Server) listPlaces(w http.ResponseWriter, r *http.Request) {
 	}
 	tzs := s.cityZones(r)
 	items := make([]placeSummaryDTO, 0, len(places))
-	for _, p := range places {
+	for _, p := range cleanPlaces(places) { // keyingi sahifa (cursor) xom uzunlik bo'yicha — pastda
 		d := s.summaryDTO(p, tzs(p.CityID))
 		if openOnly && (d.IsOpenNow == nil || !*d.IsOpenNow) {
 			continue

@@ -192,7 +192,7 @@ func (s *Server) nearPlaces(ctx context.Context, origin store.Place, cats []stri
 		f.RadiusM = radius * 3
 		list, err = s.store.ListPlaces(ctx, f, i18n.Chain(lang))
 	}
-	return list, err
+	return cleanPlaces(list), err
 }
 
 // rankStays — ball bo'yicha, lekin turli narx toifalari aralash: tejamkor (hostel/mehmon uyi) va mehmonxona ikkalasi ham chiqadi.

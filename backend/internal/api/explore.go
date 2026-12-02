@@ -103,7 +103,7 @@ func (s *Server) explore(w http.ResponseWriter, r *http.Request) {
 			s.internalError(w, r, err)
 			return
 		}
-		resp.Food = rankPlaces(s, food, "", limit, lang, func(p store.Place) (float64, string) {
+		resp.Food = rankPlaces(s, cleanPlaces(food), "", limit, lang, func(p store.Place) (float64, string) {
 			score, why := decay(*p.DistanceM, radius/4), "closest"
 			switch {
 			case len(p.Hours) == 0:
@@ -132,7 +132,7 @@ func (s *Server) explore(w http.ResponseWriter, r *http.Request) {
 			s.internalError(w, r, err)
 			return
 		}
-		resp.Sights = rankPlaces(s, sights, "", limit, lang, func(p store.Place) (float64, string) {
+		resp.Sights = rankPlaces(s, cleanPlaces(sights), "", limit, lang, func(p store.Place) (float64, string) {
 			score, why := decay(*p.DistanceM, radius/3), "near"
 			if p.Novelty.IsNovel() && !p.IsPartner {
 				score *= 1.5
@@ -153,7 +153,7 @@ func (s *Server) explore(w http.ResponseWriter, r *http.Request) {
 			s.internalError(w, r, err)
 			return
 		}
-		resp.Fun = rankPlaces(s, fun, "", limit, lang, func(p store.Place) (float64, string) {
+		resp.Fun = rankPlaces(s, cleanPlaces(fun), "", limit, lang, func(p store.Place) (float64, string) {
 			score, why := decay(*p.DistanceM, radius/3), "near"
 			switch {
 			case len(p.Hours) == 0:
