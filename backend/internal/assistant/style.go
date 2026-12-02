@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -29,7 +30,21 @@ func special(r rune) bool {
 
 // Sanitize — "—" (va bo'shliqlar orasidagi "–") vergul yoki ikki nuqtaga, "≈" va raqam oldidagi "~" "taxminan" ga almashadi.
 // Raqamlar orasidagi "–" (45 000–60 000) o'zgarmaydi.
+// Modeldan ba'zan ichki maydon nomlari matnga o'tib ketadi: "hozir ochiq (open_now true)". Ular olib tashlanadi.
+var (
+	internalParen = regexp.MustCompile(`\s*\((?:[^()]*\b)?(?:open_now|price_level|family_friendly|trust|distance_m|novelty|place_id|is_free)\b[^()]*\)`)
+	internalBare  = regexp.MustCompile(`\b(?:open_now|price_level|family_friendly|is_free)\s*[:=]?\s*(?:true|false|null|\d)\b`)
+)
+
+func stripInternal(s string) string {
+	if !strings.Contains(s, "_") {
+		return s
+	}
+	return internalBare.ReplaceAllString(internalParen.ReplaceAllString(s, ""), "")
+}
+
 func Sanitize(s, lang string) string {
+	s = stripInternal(s)
 	if !strings.ContainsFunc(s, special) {
 		return s
 	}
@@ -188,6 +203,13 @@ func (s *Sanitizer) Push(delta string) string {
 			break
 		}
 		cut -= size
+	}
+	// yopilmagan "(" — qavs yopilguncha ushlab turamiz (ichida ichki maydon nomi bo'lishi mumkin)
+	if open := strings.LastIndexByte(raw[:cut], '('); open >= 0 && !strings.Contains(raw[open:cut], ")") && cut-open < 60 {
+		cut = open
+		for cut > 0 && (raw[cut-1] == ' ' || raw[cut-1] == '\t') { // qavs oldidagi bo'sh joy ham (regex uni ham oladi)
+			cut--
+		}
 	}
 	return s.take(Sanitize(raw[:cut], s.lang))
 }

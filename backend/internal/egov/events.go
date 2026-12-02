@@ -203,12 +203,13 @@ func IngestEvents(ctx context.Context, db *pgxpool.Pool, rows []EventRow, dryRun
 			}
 			title, _ := json.Marshal(e.Title)
 			venue, _ := json.Marshal(e.Venue)
+			// data.egov.uz da narx yo'q: is_free=false va price NULL — "narxi noma'lum" (oldin xato "bepul" edi)
 			if _, err := tx.Exec(ctx, `INSERT INTO events (id, city_id, kind, title, venue, starts_at, ends_at, lat, lng,
 				is_free, source_url, source, status)
-				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,true,$10,'data.egov.uz','published')
+				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,false,$10,'data.egov.uz','published')
 				ON CONFLICT (id) DO UPDATE SET city_id=EXCLUDED.city_id, kind=EXCLUDED.kind, title=EXCLUDED.title,
 				  venue=EXCLUDED.venue, starts_at=EXCLUDED.starts_at, ends_at=EXCLUDED.ends_at, lat=EXCLUDED.lat,
-				  lng=EXCLUDED.lng, source_url=EXCLUDED.source_url, updated_at=now()`,
+				  lng=EXCLUDED.lng, is_free=EXCLUDED.is_free, source_url=EXCLUDED.source_url, updated_at=now()`,
 				e.ID, e.CityID, e.Kind, title, venue, e.StartsAt, e.EndsAt, e.Lat, e.Lng, e.SourceURL); err != nil {
 				return err
 			}

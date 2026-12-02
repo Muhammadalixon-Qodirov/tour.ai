@@ -104,3 +104,29 @@ func TestWritingRulesInTemplates(t *testing.T) {
 		}
 	}
 }
+
+func TestStripInternalFields(t *testing.T) {
+	cases := map[string]string{
+		"Monica: hozir ochiq (open_now true), 377 m": "Monica: hozir ochiq, 377 m",
+		"Kafe (price_level 2) arzon":                 "Kafe arzon",
+		"open_now true bo'lgan joylar":               " bo'lgan joylar",
+		"Muzey (bepul, bolalar uchun) yaxshi":        "Muzey (bepul, bolalar uchun) yaxshi",
+	}
+	for in, want := range cases {
+		if got := Sanitize(in, "uz"); got != want {
+			t.Errorf("Sanitize(%q) = %q, kutilgan %q", in, got, want)
+		}
+	}
+	// oqim: qavs ikki bo'lakka bo'lingan
+	s := NewSanitizer("uz")
+	out := s.Push("• Monica: hozir ochiq (open_") + s.Push("now true), 377 m masofada.") + s.Flush()
+	if out != "• Monica: hozir ochiq, 377 m masofada." {
+		t.Fatalf("oqim: %q", out)
+	}
+	// oddiy qavs ham to'liq chiqadi
+	s = NewSanitizer("uz")
+	out = s.Push("Narx (taxminan") + s.Push(" 40 000 so'm) bor.") + s.Flush()
+	if out != "Narx (taxminan 40 000 so'm) bor." {
+		t.Fatalf("oddiy qavs: %q", out)
+	}
+}
