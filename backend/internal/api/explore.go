@@ -22,12 +22,16 @@ const uzTZ = "Asia/Tashkent" // O'zbekiston bitta vaqt mintaqasida (UTC+5)
 var exploreSights = []string{"monument", "museum", "mosque", "gallery", "workshop", "park",
 	"viewpoint", "bazaar", "theatre", "ecovillage", "entertainment"}
 
+// exploreFun — "vaqt o'tkazaman / zerikdim" uchun: sayr, dam olish, ko'ngilochar joylar.
+var exploreFun = []string{"park", "entertainment", "theatre", "viewpoint", "bazaar", "gallery", "ecovillage", "workshop"}
+
 type exploreResp struct {
 	Origin      map[string]any           `json:"origin"` // {location:{lat,lng}, radiusM}
 	RadiusM     int                      `json:"radiusM"`
 	Stays       []nearbyStay             `json:"stays"`
 	Food        []nearbyPlace            `json:"food"`
 	Sights      []nearbyPlace            `json:"sights"`
+	Fun         []nearbyPlace            `json:"fun"` // faqat kinds=fun so'ralganda
 	Services    map[string]nearbyService `json:"services"`
 	Attribution string                   `json:"attribution"`
 }
@@ -76,6 +80,7 @@ func (s *Server) explore(w http.ResponseWriter, r *http.Request) {
 		Stays:       []nearbyStay{},
 		Food:        []nearbyPlace{},
 		Sights:      []nearbyPlace{},
+		Fun:         []nearbyPlace{},
 		Services:    map[string]nearbyService{},
 		Attribution: "© OpenStreetMap contributors",
 	}
@@ -135,6 +140,37 @@ func (s *Server) explore(w http.ResponseWriter, r *http.Request) {
 			}
 			if p.Trust == "public" && p.Novelty == domain.NoveltyHidden && len(p.Images) == 0 {
 				score *= 0.6 // OSM dagi oddiy yodgorlik — tanlanganlardan keyin
+			}
+			return score, why
+		})
+	}
+
+	// ---- Vaqt o'tkazish: park, ko'ngilochar, teatr, manzaragoh, bozor... hozir ochiqlari ustun ----
+	if want["fun"] {
+		fun, err := s.store.ListPlaces(ctx, store.PlaceFilter{Categories: exploreFun,
+			Near: &loc, RadiusM: radius, Limit: 100}, i18n.Chain(lang))
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		resp.Fun = rankPlaces(s, fun, "", limit, lang, func(p store.Place) (float64, string) {
+			score, why := decay(*p.DistanceM, radius/3), "near"
+			switch {
+			case len(p.Hours) == 0:
+			case domain.IsOpenAt(p.Hours, wd, minute):
+				score *= 1.3
+				why = "open"
+			default:
+				score *= 0.4
+			}
+			if p.Novelty.IsNovel() && !p.IsPartner {
+				score *= 1.3
+				if why == "near" {
+					why = "novel"
+				}
+			}
+			if len(p.Images) == 0 {
+				score *= 0.8
 			}
 			return score, why
 		})

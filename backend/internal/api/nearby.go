@@ -227,6 +227,9 @@ func rankStays(s *Server, stays []store.Stay, budget, limit int, lang string) []
 		list = append(list, scored{v, sc, why})
 	}
 	sort.SliceStable(list, func(i, j int) bool { return list[i].score > list[j].score })
+	// takrorlarni olib tashlash (bir mehmonxona OSM da ikki nom bilan): ball yuqorisi qoladi
+	var dd dedup
+	list = slices.DeleteFunc(list, func(x scored) bool { return dd.seen(stayName(x.v.Name), x.v.Loc) })
 	// xilma-xillik: birinchi limit ichida kamida bitta tejamkor va bitta mehmonxona (bo'lsa)
 	pick := []scored{}
 	has := func(f func(store.Stay) bool) bool {
@@ -296,7 +299,11 @@ func rankPlaces(s *Server, places []store.Place, exclude string, limit int, lang
 	}
 	sort.SliceStable(list, func(i, j int) bool { return list[i].sc > list[j].sc })
 	out := []nearbyPlace{}
-	for i := 0; i < len(list) && i < limit; i++ {
+	var dd dedup // bir joy ikki marta yozilgan bo'lsa (masalan "Zarqand" va "Zarqand Restaurant") — bittasi
+	for i := 0; i < len(list) && len(out) < limit; i++ {
+		if dd.seen(list[i].p.Name, list[i].p.Loc) {
+			continue
+		}
 		d := *list[i].p.DistanceM
 		out = append(out, nearbyPlace{s.summaryDTO(list[i].p, nil), nearbyItem{WalkMin: walkMin(d), Reason: nearbyWhy(list[i].why, lang)}})
 	}
