@@ -55,7 +55,8 @@ func (s *Server) explore(w http.ResponseWriter, r *http.Request) {
 	}
 	limit := 6
 	if v := q.Get("limit"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= 20 {
+		// "Yana" bosilganda ilova limitni 10 tadan oshiradi (10 → 20 → ... → 50).
+		if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= 50 {
 			limit = n
 		}
 	}
