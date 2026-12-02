@@ -42,6 +42,7 @@ type City struct {
 	Emergency      map[string]string
 	PlacesCount    int
 	NewPlacesCount int
+	SightsCount    int // ko'rish/sayr joylari: ovqatlanish va mehmonxonalarsiz (Bosh sahifadagi son)
 }
 
 const citySelect = `
@@ -49,7 +50,8 @@ SELECT c.id, ci.name, c.country, c.cover_url,
   coalesce(c.cover_credit, ''), coalesce(c.cover_license, ''), coalesce(c.cover_source_url, ''), coalesce(c.cover_source, ''),
   c.lat, c.lng, c.timezone, c.taxi_base_fare, c.taxi_per_km, c.emergency,
   (SELECT count(*) FROM places p WHERE p.city_id = c.id AND p.status = 'published'),
-  (SELECT count(*) FROM places p WHERE p.city_id = c.id AND p.status = 'published' AND p.novelty IN ('new','hidden'))
+  (SELECT count(*) FROM places p WHERE p.city_id = c.id AND p.status = 'published' AND p.novelty IN ('new','hidden')),
+  (SELECT count(*) FROM places p WHERE p.city_id = c.id AND p.status = 'published' AND p.category NOT IN ('restaurant','cafe','hotel'))
 FROM cities c
 CROSS JOIN LATERAL (
   SELECT name FROM city_i18n i WHERE i.city_id = c.id AND i.lang = ANY($1::text[])
@@ -59,7 +61,7 @@ func scanCity(row pgx.Row) (City, error) {
 	var c City
 	err := row.Scan(&c.ID, &c.Name, &c.Country, &c.CoverURL, &c.CoverCredit, &c.CoverLicense, &c.CoverSourceURL, &c.CoverSource,
 		&c.Center.Lat, &c.Center.Lng, &c.Timezone,
-		&c.TaxiBase, &c.TaxiPerKm, &c.Emergency, &c.PlacesCount, &c.NewPlacesCount)
+		&c.TaxiBase, &c.TaxiPerKm, &c.Emergency, &c.PlacesCount, &c.NewPlacesCount, &c.SightsCount)
 	return c, err
 }
 

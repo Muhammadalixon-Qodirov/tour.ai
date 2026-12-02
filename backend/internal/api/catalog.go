@@ -216,6 +216,7 @@ type cityDTO struct {
 	Center         domain.LatLng `json:"center"`
 	PlacesCount    int           `json:"placesCount"`
 	NewPlacesCount int           `json:"newPlacesCount"`
+	SightsCount    int           `json:"sightsCount"` // ko'rish joylari (ovqat/mehmonxonasiz) — Bosh sahifadagi son
 }
 
 func (s *Server) listCities(w http.ResponseWriter, r *http.Request) {
@@ -235,7 +236,7 @@ func (s *Server) listCities(w http.ResponseWriter, r *http.Request) {
 				SourceURL: c.CoverSourceURL, Source: c.CoverSource})
 		}
 		out = append(out, cityDTO{ID: c.ID, Name: c.Name, Country: c.Country, Cover: cover, Center: c.Center,
-			PlacesCount: c.PlacesCount, NewPlacesCount: c.NewPlacesCount})
+			PlacesCount: c.PlacesCount, NewPlacesCount: c.NewPlacesCount, SightsCount: c.SightsCount})
 	}
 	writeCached(w, r, out)
 }
