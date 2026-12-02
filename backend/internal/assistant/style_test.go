@@ -130,3 +130,15 @@ func TestStripInternalFields(t *testing.T) {
 		t.Fatalf("oddiy qavs: %q", out)
 	}
 }
+
+func TestWeatherAdvice(t *testing.T) {
+	cases := []struct {
+		max, mm, prob float64
+		want          string
+	}{{38, 0, 5, "hot"}, {22, 4, 80, "rain"}, {1, 0, 0, "cold"}, {24, 0, 10, "pleasant"}}
+	for _, c := range cases {
+		if got := weatherAdvice(c.max, c.mm, c.prob)["kind"]; got != c.want {
+			t.Errorf("weatherAdvice(%v,%v,%v) = %v, kutilgan %v", c.max, c.mm, c.prob, got, c.want)
+		}
+	}
+}

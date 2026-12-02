@@ -23,7 +23,7 @@ func (g *Groq) JSON(ctx context.Context, system, user string, maxTokens int) (st
 			key := g.keys[(start+i)%len(g.keys)]
 			payload := map[string]any{"model": m, "temperature": 0, "max_completion_tokens": maxTokens,
 				"response_format": map[string]string{"type": "json_object"},
-				"messages": []oaMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}}
+				"messages":        []oaMessage{{Role: "system", Content: system}, {Role: "user", Content: user}}}
 			if strings.HasPrefix(m, "openai/gpt-oss") {
 				payload["reasoning_effort"] = "low"
 			}

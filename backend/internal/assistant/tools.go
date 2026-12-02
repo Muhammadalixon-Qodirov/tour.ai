@@ -284,12 +284,18 @@ type stayBrief struct {
 type SearchStaysInput struct {
 	City        string         `json:"city,omitempty"`
 	Near        *domain.LatLng `json:"near,omitempty"`
+	NearPlace   string         `json:"near_place,omitempty"` // "Registon yaqinida mehmonxona"
 	Kinds       []string       `json:"kinds,omitempty"`
 	MaxPriceUZS int64          `json:"max_price_uzs,omitempty"`
 	Limit       int            `json:"limit,omitempty"`
 }
 
 func (t *Tools) SearchStays(ctx context.Context, in SearchStaysInput) (any, error) {
+	if in.Near == nil && in.NearPlace != "" {
+		if loc, ok := t.nearPlace(ctx, in.NearPlace, in.City); ok {
+			in.Near = loc
+		}
+	}
 	limit := in.Limit
 	if limit <= 0 || limit > 10 {
 		limit = 6

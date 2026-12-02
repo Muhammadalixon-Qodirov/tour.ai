@@ -123,3 +123,42 @@ func TestFallbackEventsAndRate(t *testing.T) {
 		t.Fatalf("zaxira tadbirlar: %q %v", ans, err)
 	}
 }
+
+func TestAssistantTripHelpers(t *testing.T) {
+	ctx := context.Background()
+	tools := assistant.NewTools(testAPI.store, "uz", time.Now)
+	ps, err := testAPI.store.ListPlaces(ctx, store.PlaceFilter{City: "samarkand", Limit: 4}, i18n.Chain("uz"))
+	if err != nil || len(ps) < 3 {
+		t.Fatalf("seed: %v %d", err, len(ps))
+	}
+	names := []string{ps[0].ID, ps[1].ID, ps[2].ID}
+
+	// route_legs: 3 joy → 2 oraliq, jami
+	r := asJSON(t, must(tools.RouteLegs(ctx, assistant.RouteLegsInput{Places: names, City: "samarkand"})))
+	if legs, _ := r["legs"].([]any); len(legs) != 2 || r["total_km"] == nil || r["plan"] == nil {
+		t.Fatalf("route_legs: %v", r)
+	}
+	if r := asJSON(t, must(tools.RouteLegs(ctx, assistant.RouteLegsInput{Places: []string{"registan"}}))); r["error"] == nil {
+		t.Fatalf("bitta joy xato bo'lishi kerak: %v", r)
+	}
+
+	// estimate_budget: 2 kun, 2 kishi — qismlar yig'indisi jamiga teng
+	b := asJSON(t, must(tools.EstimateBudget(ctx, assistant.EstimateBudgetInput{City: "samarkand", Days: 2, People: 2, Level: "mid", Places: names})))
+	pp, _ := b["per_person"].(map[string]any)
+	if pp == nil || b["estimate"] != true || b["nights"].(float64) != 1 {
+		t.Fatalf("budget: %v", b)
+	}
+	sum := pp["entry_local_uzs"].(float64) + pp["food_uzs"].(float64) + pp["transport_uzs"].(float64) + pp["stay_uzs"].(float64)
+	if sum != b["total_per_person_local_uzs"].(float64) || pp["food_uzs"].(float64) <= 0 || pp["stay_uzs"].(float64) <= 0 {
+		t.Fatalf("budget yig'indisi: %v != %v (%v)", sum, b["total_per_person_local_uzs"], pp)
+	}
+	if b["group_total_local_uzs"].(float64) != sum*2 {
+		t.Fatalf("guruh jami: %v", b["group_total_local_uzs"])
+	}
+
+	// search_stays near_place
+	st := asJSON(t, must(tools.SearchStays(ctx, assistant.SearchStaysInput{NearPlace: "registan"})))
+	if st["stays"] == nil {
+		t.Fatalf("stays near_place: %v", st)
+	}
+}

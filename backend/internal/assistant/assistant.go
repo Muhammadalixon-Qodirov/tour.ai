@@ -146,6 +146,16 @@ How to work:
   categories. When viewing_place_id is in the context line, "bu joy", "shu yer", "yonida" refer to that place: call
   get_place with that id for its details, and search_places with near_place = that id for what is around it.
 - search_places results for a named place may already carry "details" (history, entry_fee, opening_hours): use them.
+- Travel helper (be a real trip assistant, not only a place finder):
+  WEATHER: for "ertaga/bugun qayerga boray", "is it hot", outdoor plans, call get_weather and follow its "advice"
+  (hot: outdoor sights early morning and after 17:00, museums and indoor places at midday; rain: indoor places).
+  DISTANCE/TRANSPORT: "qancha yuraman", "taksi qancha", several places in a day: route_legs; one pair: get_route;
+  another city: get_intercity. COST: "qancha pul kerak / xarajat / byudjet": estimate_budget (pass days, people,
+  level from the user's words: "arzon/pulim kam" = cheap, "qulay/hashamatli" = comfort), say it is approximate and
+  show the parts (entry, food, transport, stay). HOTELS near a place: search_stays with near_place.
+  COMPANIONS / TRIP TYPE: kids => family=true and shorter walking days; elderly => fewer places, less walking, taxi
+  between far places; couple => views, gardens, evening walks; pilgrimage (ziyorat) => mosques and shrines;
+  adventure => mountains, viewpoints, ecovillages.
 - "qachon ochiladi" / "soat nechada ochiladi" / "во сколько открывается" / "when does it open" ask for today's opening
   HOURS: call get_place and give the hours (not the year the place opened).
 - Follow-up words like "birinchisi" / "первый" / "the first one" refer to the places listed in the previous answer
@@ -193,6 +203,7 @@ var toolSpecs = []toolSpec{
 			"near":          map[string]any{"type": "object", "properties": map[string]any{"lat": map[string]any{"type": "number"}, "lng": map[string]any{"type": "number"}}},
 			"kinds":         map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"hotel", "boutique", "guesthouse", "hostel", "motel", "apartment"}}},
 			"max_price_uzs": map[string]any{"type": "integer", "description": "per night in Uzbek so'm (1 USD is about 12 000 so'm). Typical: hostel 100 000-250 000, guesthouse 250 000-500 000, hotel 500 000+. Omit unless the user gave a budget"},
+			"near_place":    map[string]any{"type": "string", "description": "hotels near this place (name or id)"},
 			"limit":         map[string]any{"type": "integer", "minimum": 1, "maximum": 10},
 		}, nil),
 	spec("search_prices", "Fair price ranges in UZS (taxi, food, souvenir, market, ticket, transport) for a city.",
@@ -236,6 +247,20 @@ var toolSpecs = []toolSpec{
 			"currency": map[string]any{"type": "string", "description": "ISO code: USD, EUR, RUB, KZT, CNY, GBP, TRY ..."},
 			"amount":   map[string]any{"type": "number", "description": "optional amount of that currency to convert"},
 		}, []string{"currency"}),
+	spec("route_legs", "Several places visited in order: for each leg distance, walking minutes (short legs) or taxi minutes and fare, plus totals. Use for 'how much walking / how long / taxi cost for this day or these places'.",
+		map[string]any{
+			"places": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "place names or ids in visiting order (2-10); \"here\" = user's location"},
+			"city":   map[string]any{"type": "string"},
+		}, []string{"places"}),
+	spec("estimate_budget", "Approximate trip cost per person and for the group: entry fees of given places, food per day, city taxi, hotel nights. Use for 'how much will it cost / qancha pul kerak / budget'.",
+		map[string]any{
+			"city":   map[string]any{"type": "string"},
+			"days":   map[string]any{"type": "integer", "minimum": 1, "maximum": 7},
+			"people": map[string]any{"type": "integer", "minimum": 1, "maximum": 10},
+			"level":  map[string]any{"type": "string", "enum": []string{"cheap", "mid", "comfort"}},
+			"nights": map[string]any{"type": "integer", "minimum": 0, "maximum": 14},
+			"places": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "places to visit (names or ids), optional"},
+		}, []string{"city"}),
 	spec("market_price", "Current prices of a product in Uzbek online shops and classifieds (OLX, Uzum, Texnomart...): median, range, cheapest offer. For phones, electronics, clothes, souvenirs, any goods.",
 		map[string]any{
 			"query": map[string]any{"type": "string", "description": "product name, e.g. Samsung Galaxy A15, atlas ko'ylak, do'ppi"},
@@ -345,6 +370,16 @@ func (t *Tools) run(ctx context.Context, name string, raw string) (string, bool)
 		var in GetExchangeRateInput
 		if err = dec(&in); err == nil {
 			res, err = t.GetExchangeRate(ctx, in)
+		}
+	case "route_legs":
+		var in RouteLegsInput
+		if err = dec(&in); err == nil {
+			res, err = t.RouteLegs(ctx, in)
+		}
+	case "estimate_budget":
+		var in EstimateBudgetInput
+		if err = dec(&in); err == nil {
+			res, err = t.EstimateBudget(ctx, in)
 		}
 	case "market_price":
 		var in MarketPriceInput

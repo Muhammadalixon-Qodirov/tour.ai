@@ -75,7 +75,7 @@ func fakeAnthropic(t *testing.T) (*httptest.Server, *atomic.Int32) {
 			Tools []map[string]any `json:"tools"`
 		}
 		json.NewDecoder(r.Body).Decode(&body)
-		if len(body.Tools) != 12 || body.Tools[0]["eager_input_streaming"] != true {
+		if len(body.Tools) != 14 || body.Tools[0]["eager_input_streaming"] != true {
 			t.Errorf("asboblar: %+v", body.Tools)
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -183,7 +183,7 @@ func TestGuideGroq(t *testing.T) {
 			Tools []any `json:"tools"`
 		}
 		json.NewDecoder(r.Body).Decode(&body)
-		if len(body.Tools) != 12 || r.Header.Get("Authorization") != "Bearer test-groq" {
+		if len(body.Tools) != 14 || r.Header.Get("Authorization") != "Bearer test-groq" {
 			t.Errorf("so'rov: %d tools, auth %q", len(body.Tools), r.Header.Get("Authorization"))
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
