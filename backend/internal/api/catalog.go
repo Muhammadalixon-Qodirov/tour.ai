@@ -220,7 +220,8 @@ type cityDTO struct {
 }
 
 func (s *Server) listCities(w http.ResponseWriter, r *http.Request) {
-	cities, err := s.store.Cities(r.Context(), i18n.Chain(langOf(r)))
+	lang := langOf(r)
+	cities, err := s.store.Cities(r.Context(), i18n.Chain(lang))
 	if err != nil {
 		s.internalError(w, r, err)
 		return
@@ -235,8 +236,12 @@ func (s *Server) listCities(w http.ResponseWriter, r *http.Request) {
 			cover = s.absImage(domain.Image{URL: *c.CoverURL, Credit: c.CoverCredit, License: c.CoverLicense,
 				SourceURL: c.CoverSourceURL, Source: c.CoverSource})
 		}
+		sights := c.SightsCount // zaxira: SQL taxmini
+		if n, ok := s.sightsCount(r.Context(), c.ID, lang); ok {
+			sights = n // ilova ro'yxatidagi bilan aynan bir xil
+		}
 		out = append(out, cityDTO{ID: c.ID, Name: c.Name, Country: c.Country, Cover: cover, Center: c.Center,
-			PlacesCount: c.PlacesCount, NewPlacesCount: c.NewPlacesCount, SightsCount: c.SightsCount})
+			PlacesCount: c.PlacesCount, NewPlacesCount: c.NewPlacesCount, SightsCount: sights})
 	}
 	writeCached(w, r, out)
 }

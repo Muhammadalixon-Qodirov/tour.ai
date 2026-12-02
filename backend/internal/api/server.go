@@ -54,8 +54,10 @@ type Server struct {
 	fx      *fx.CBU // Markaziy bank valyuta kursi (AI: get_exchange_rate)
 	// intentAI — "Aqlli yig'ish" gapini tushunish (Groq JSON); nil — faqat kalit so'zlar
 	intentAI *assistant.Groq
-	stt      *speech.STT       // nil — STT yo'q (503)
-	live     livefill.Provider // nil — Google Places kaliti yo'q (joy ochilganda jonli boyitish o'chiq)
+	// sights — viloyat kartasidagi son (ilova ro'yxati bilan bir xil), 15 daqiqalik kesh
+	sights sightCounter
+	stt    *speech.STT       // nil — STT yo'q (503)
+	live   livefill.Provider // nil — Google Places kaliti yo'q (joy ochilganda jonli boyitish o'chiq)
 	// Lens vision va joy moslash natijalari keshi (rasm xeshi + joylashuv), 6 soat
 	lensCache *lensMemo
 }
