@@ -199,8 +199,11 @@ func (s *Store) ListPlaces(ctx context.Context, f PlaceFilter, langs []string) (
 		where = append(where, arg(f.Interest)+" = ANY(p.interests)")
 	}
 	if f.Q != "" {
-		where = append(where, "EXISTS (SELECT 1 FROM place_i18n q WHERE q.place_id = p.id AND (q.name ILIKE "+
-			arg("%"+escapeLike(f.Q)+"%")+" OR q.tagline ILIKE $"+fmt.Sprint(len(args))+")"+
+		// Diqqat: taxallus (aliases) sharti tarjima EXISTS idan TASHQARIDA bo'lishi shart. Ichida bo'lsa
+		// "(place_id = p.id AND ...) OR ..." bo'lib qoladi — indeks ishlamaydi va har joy uchun butun
+		// place_i18n ko'riladi (prodda 69 s; to'g'ri qavs bilan 0.06 s).
+		where = append(where, "(EXISTS (SELECT 1 FROM place_i18n q WHERE q.place_id = p.id AND (q.name ILIKE "+
+			arg("%"+escapeLike(f.Q)+"%")+" OR q.tagline ILIKE $"+fmt.Sprint(len(args))+"))"+
 			" OR EXISTS (SELECT 1 FROM unnest(p.aliases) al WHERE al ILIKE $"+fmt.Sprint(len(args))+"))")
 	}
 	if f.Wheelchair {
