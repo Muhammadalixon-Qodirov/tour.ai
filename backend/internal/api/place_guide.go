@@ -301,8 +301,8 @@ func (s *Server) placeGuide(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	// ---- atrof: ovqat, turar joy, xizmatlar ----
-	near, err := s.nearbyData(ctx, p, s.userBudget(r), 3, lang)
+	// ---- atrof: ovqat, turar joy, xizmatlar (karusel uchun bir nechta variant) ----
+	near, err := s.nearbyData(ctx, p, s.userBudget(r), 8, lang)
 	if err != nil {
 		s.internalError(w, r, err)
 		return
