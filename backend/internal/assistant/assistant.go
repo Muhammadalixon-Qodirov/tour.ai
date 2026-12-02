@@ -27,9 +27,11 @@ type Request struct {
 	LangGuessed bool   // Accept-Language yuborilmagan — savol tilidan aniqlanadi
 	CityID      string // ilova tanlagan shahar (ixtiyoriy)
 	PlaceID     string // joy sahifasidan so'ralsa
-	Location    *[2]float64
-	Profile     string    // "byudjet: tejamkor; qiziqishlar: tarix, ovqat" — ixtiyoriy
-	Trip        *TripInfo // so'rovda tripId bo'lsa (egasi tekshirilgan)
+	// ViewingPlace — o'sha joyning tafsiloti (get_place natijasi, JSON) — kontekstda beriladi
+	ViewingPlace string
+	Location     *[2]float64
+	Profile      string    // "byudjet: tejamkor; qiziqishlar: tarix, ovqat" — ixtiyoriy
+	Trip         *TripInfo // so'rovda tripId bo'lsa (egasi tekshirilgan)
 }
 
 // Emit — oqim hodisasi: "delta" {text} va h.k. Handler SSE ga yozadi.
@@ -134,7 +136,15 @@ How to work:
   concerts, opera, ballet, festivals, fairs in a city and date range — use it for "what shows/spektakl/afisha is on"
   (search_places/get_place are for the venue itself, not its programme). get_intercity: trains, buses, shared taxis and
   flights between two cities. get_services: nearest ATM,
-  pharmacy, currency exchange, hospital, police and the emergency numbers. get_weather: daily forecast for a city.
+  pharmacy, currency exchange, hospital, police and the emergency numbers (pass the user's location when known).
+  get_weather: daily forecast for a city. get_route: distance, walking and taxi time and an approximate taxi fare between
+  two places or from the user's location ("qancha vaqt ketadi", "taksi qancha", "how far"). get_exchange_rate: the
+  official exchange rate; ALWAYS call it for any currency question and never state a rate from memory. market_price:
+  prices of goods (phones, clothes, souvenirs) in Uzbek shops; say they are approximate.
+- "X yonida / near X / рядом с X" (food, cafe, hotel near a place): search_places with near_place = that place and the
+  categories. When viewing_place_id is in the context line, "bu joy", "shu yer", "yonida" refer to that place: call
+  get_place with that id for its details, and search_places with near_place = that id for what is around it.
+- search_places results for a named place may already carry "details" (history, entry_fee, opening_hours): use them.
 - "qachon ochiladi" / "soat nechada ochiladi" / "во сколько открывается" / "when does it open" ask for today's opening
   HOURS: call get_place and give the hours (not the year the place opened).
 - Follow-up words like "birinchisi" / "первый" / "the first one" refer to the places listed in the previous answer
@@ -170,6 +180,7 @@ var toolSpecs = []toolSpec{
 			"novelty":         map[string]any{"type": "string", "enum": []string{"iconic", "new", "hidden", "novel"}},
 			"open_now":        map[string]any{"type": "boolean"},
 			"near":            map[string]any{"type": "object", "properties": map[string]any{"lat": map[string]any{"type": "number"}, "lng": map[string]any{"type": "number"}}},
+			"near_place":      map[string]any{"type": "string", "description": "search around this place (name or id), e.g. for 'food near X'"},
 			"radius_m":        map[string]any{"type": "number"},
 			"limit":           map[string]any{"type": "integer", "minimum": 1, "maximum": 15},
 		}, nil),
@@ -213,6 +224,21 @@ var toolSpecs = []toolSpec{
 			"city": map[string]any{"type": "string"},
 			"date": map[string]any{"type": "string", "description": "YYYY-MM-DD, default today"},
 		}, nil),
+	spec("get_route", "Distance between two places (or from the user's location) with walking minutes, taxi minutes and an approximate city taxi fare. Use for 'how long / how far / taxi price from A to B'.",
+		map[string]any{
+			"from": map[string]any{"type": "string", "description": "start: place name or id; empty or \"here\" = the user's shared location"},
+			"to":   map[string]any{"type": "string", "description": "destination: place name or id"},
+			"city": map[string]any{"type": "string", "description": "city id, e.g. tashkent"},
+		}, []string{"to"}),
+	spec("get_exchange_rate", "Official Central Bank of Uzbekistan exchange rate for a currency, optionally converting an amount to so'm.",
+		map[string]any{
+			"currency": map[string]any{"type": "string", "description": "ISO code: USD, EUR, RUB, KZT, CNY, GBP, TRY ..."},
+			"amount":   map[string]any{"type": "number", "description": "optional amount of that currency to convert"},
+		}, []string{"currency"}),
+	spec("market_price", "Current prices of a product in Uzbek online shops and classifieds (OLX, Uzum, Texnomart...): median, range, cheapest offer. For phones, electronics, clothes, souvenirs, any goods.",
+		map[string]any{
+			"query": map[string]any{"type": "string", "description": "product name, e.g. Samsung Galaxy A15, atlas ko'ylak, do'ppi"},
+		}, []string{"query"}),
 }
 
 type toolSpec struct {
@@ -308,6 +334,21 @@ func (t *Tools) run(ctx context.Context, name string, raw string) (string, bool)
 		var in GetWeatherInput
 		if err = dec(&in); err == nil {
 			res, err = t.GetWeather(ctx, in)
+		}
+	case "get_route":
+		var in GetRouteInput
+		if err = dec(&in); err == nil {
+			res, err = t.GetRoute(ctx, in)
+		}
+	case "get_exchange_rate":
+		var in GetExchangeRateInput
+		if err = dec(&in); err == nil {
+			res, err = t.GetExchangeRate(ctx, in)
+		}
+	case "market_price":
+		var in MarketPriceInput
+		if err = dec(&in); err == nil {
+			res, err = t.MarketPrice(ctx, in)
 		}
 	default:
 		err = fmt.Errorf("unknown tool %s", name)
@@ -420,6 +461,9 @@ func contextLine(req Request) string {
 	}
 	if req.PlaceID != "" {
 		parts = append(parts, "viewing_place_id="+req.PlaceID)
+	}
+	if req.ViewingPlace != "" { // tool output for the viewed place (already fetched)
+		parts = append(parts, "viewing_place_details (get_place result, use it)="+req.ViewingPlace)
 	}
 	if req.Location != nil {
 		parts = append(parts, fmt.Sprintf("user_location=%.5f,%.5f", req.Location[0], req.Location[1]))

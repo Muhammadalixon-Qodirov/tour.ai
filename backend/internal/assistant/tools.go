@@ -41,6 +41,9 @@ type Tools struct {
 	Geo     TownGeocoder             // ixtiyoriy: katalogda yo'q shahar/qishloqni geokodlash (Chust, Rishton...)
 	Trip    *TripInfo                // so'rovdagi marshrut (egasi tekshirilgan); get_trip shuni qaytaradi
 	Weather weather.Source           // nil — get_weather "unavailable"
+	Here    *domain.LatLng           // foydalanuvchi joylashuvi (so'rovda bo'lsa) — get_route "here"
+	Market  MarketQuoter             // nil — market_price "unavailable"
+	FX      RateSource               // nil — get_exchange_rate "unavailable"
 	order   []string
 	preload map[string]bool // marshrutdan oldindan qo'shilgan joylar: faqat javobda tilga olinsa kartochka
 	sources []Source
@@ -82,6 +85,7 @@ type SearchPlacesInput struct {
 	Novelty       string         `json:"novelty,omitempty"`
 	OpenNow       bool           `json:"open_now,omitempty"`
 	Near          *domain.LatLng `json:"near,omitempty"`
+	NearPlace     string         `json:"near_place,omitempty"` // "X yonida": joy nomi yoki id — atrofida qidiriladi
 	RadiusM       float64        `json:"radius_m,omitempty"`
 	Limit         int            `json:"limit,omitempty"`
 }
@@ -102,6 +106,8 @@ type placeBrief struct {
 	Novelty    string   `json:"novelty"`
 	DistanceM  *int     `json:"distance_m,omitempty"`
 	Trust      string   `json:"trust"` // public | community | sample (taxminiy/namuna)
+	// Nom bilan qidirilgan 1-3 ta joyda: tarix, kirish narxi, ish vaqti (get_place chaqirilmasa ham javob bo'lsin)
+	Details *placeExtra `json:"details,omitempty"`
 }
 
 func (t *Tools) brief(p store.Place) placeBrief {
@@ -133,6 +139,15 @@ func (t *Tools) SearchPlaces(ctx context.Context, in SearchPlacesInput) (any, er
 		limit = 6 // token tejash: odatda 3-5 tasi tavsiya qilinadi
 	}
 	in.City = NormCity(in.City)
+	// "X yonida" — joy atrofida (masalan "Nevskiy cherkovi yonida ovqat")
+	if in.Near == nil && in.NearPlace != "" {
+		if loc, ok := t.nearPlace(ctx, in.NearPlace, in.City); ok {
+			in.Near = loc
+			if in.RadiusM <= 0 {
+				in.RadiusM = 1500 // joy sahifasidagi "yaqin atrofda" bilan bir xil
+			}
+		}
+	}
 	// Noma'lum shahar/qishloq (masalan "Chust", "Rishton") — alohida shahar sifatida ro'yxatda yo'q. Avval geokodlab,
 	// atrofidagi joylarni masofa bo'yicha qidiramiz (shunda Chust joylari Toshkentdagi "Chust" nomli kafedan ustun chiqadi).
 	// Geokod bo'lmasa — nom/joy matni bo'yicha qidiramiz (zaxira).
@@ -176,6 +191,10 @@ func (t *Tools) SearchPlaces(ctx context.Context, in SearchPlacesInput) (any, er
 		f.RadiusM = 3000
 	}
 	list, err := t.Store.ListPlaces(ctx, f, i18n.Chain(t.Lang))
+	if err == nil && len(list) == 0 && in.NearPlace != "" && f.Near != nil { // "X yonida" bo'sh — radius 3 baravar
+		f.RadiusM *= 3
+		list, err = t.Store.ListPlaces(ctx, f, i18n.Chain(t.Lang))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -189,6 +208,11 @@ func (t *Tools) SearchPlaces(ctx context.Context, in SearchPlacesInput) (any, er
 		t.remember(p)
 		if len(out) == limit {
 			break
+		}
+	}
+	if strings.TrimSpace(in.Name) != "" && len(out) <= 3 {
+		for i := range out {
+			out[i].Details = t.extra(ctx, out[i].ID)
 		}
 	}
 	return map[string]any{"count": len(out), "places": out}, nil

@@ -191,9 +191,20 @@ func (s *Server) guideChat(w http.ResponseWriter, r *http.Request) {
 	tools := assistant.NewTools(s.store, replyLang, s.now) // joy nomlari javob tilida
 	tools.Weather = s.weather
 	tools.Geo = s.geo
+	tools.FX = s.fx
+	if s.markets != nil { // nil pointer interfeysga tushmasin
+		tools.Market = s.markets
+	}
+	if req.Location != nil && req.Location.Valid() {
+		loc := *req.Location
+		tools.Here = &loc
+	}
 	if tripInfo != nil {
 		tools.Trip = tripInfo
 		tools.Preload(tripInfo.Places)
+	}
+	if req.PlaceID != "" { // joy sahifasidan: o'sha joy tafsiloti oldindan (model asbobni chaqirmasa ham javob bersin)
+		areq.ViewingPlace = tools.ViewingPlaceDetails(ctx, req.PlaceID)
 	}
 	mode := "fallback"
 	var answer string

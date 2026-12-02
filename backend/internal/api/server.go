@@ -27,6 +27,7 @@ import (
 	"yoldosh/internal/i18n"
 	"yoldosh/internal/livefill"
 	"yoldosh/internal/mail"
+	"yoldosh/internal/fx"
 	"yoldosh/internal/media"
 	"yoldosh/internal/platform"
 	"yoldosh/internal/store"
@@ -50,6 +51,7 @@ type Server struct {
 	ai      assistant.Model // nil — kalit yo'q, Fallback
 	lens    *pricing.Groq   // nil — kalit yo'q (/lens/identify 503)
 	markets *pricing.Searcher
+	fx      *fx.CBU // Markaziy bank valyuta kursi (AI: get_exchange_rate)
 	stt     *speech.STT // nil — STT yo'q (503)
 	live    livefill.Provider // nil — Google Places kaliti yo'q (joy ochilganda jonli boyitish o'chiq)
 	// Lens vision va joy moslash natijalari keshi (rasm xeshi + joylashuv), 6 soat
@@ -67,7 +69,7 @@ func NewServer(cfg platform.Config, st *store.Store) *Server {
 		cfg.WebBaseURL = platform.DefaultWebBaseURL
 	}
 	s := &Server{cfg: cfg, store: st, limiter: NewLimiter(),
-		media: media.Local{Dir: cfg.UploadDir, BaseURL: cfg.PublicBaseURL}, weather: weather.NewOpenMeteo(), geo: geo.New(), story: diary.Template{}, now: time.Now, lensCache: newLensMemo()}
+		media: media.Local{Dir: cfg.UploadDir, BaseURL: cfg.PublicBaseURL}, weather: weather.NewOpenMeteo(), fx: fx.NewCBU(), geo: geo.New(), story: diary.Template{}, now: time.Now, lensCache: newLensMemo()}
 	s.signer = auth.NewSigner(cfg.TokenSecret, func() time.Time { return s.now() })
 	s.lens = pricing.NewGroq(cfg.GroqKey, cfg.LensVisionModel)
 	s.markets = pricing.NewSearcher(cfg.MarketProxy, cfg.MarketFetchURL)

@@ -31,7 +31,9 @@ var (
 		"non", "лепешк", "norin", "нарын", "chuchvara", "kabob"}
 	tripWords = []string{"reja", "kun", "ertaga", "bugun", "tushlik", "план", "маршрут", "день", "завтра", "сегодня", "обед",
 		"plan", "trip", "day", "tomorrow", "today", "lunch"}
-	stayWords = []string{"mehmonxona", "hostel", "хостел", "гостиниц", "отел", "hotel", "yotoq", "tunash", "guesthouse", "mehmon uyi"}
+	eventWords      = []string{"tadbir", "spektakl", "konsert", "afisha", "festival", "teatr", "kino", "событ", "спектак", "концерт", "афиш", "фестивал", "event", "concert", "show", "festival"}
+	currencyWordsFB = []string{"dollar", "kurs", "yevro", "evro", "rubl", "доллар", "курс", "евро", "рубл", "usd", "eur", "exchange rate"}
+	stayWords       = []string{"mehmonxona", "hostel", "хостел", "гостиниц", "отел", "hotel", "yotoq", "tunash", "guesthouse", "mehmon uyi"}
 )
 
 func hasAny(text string, ws []string) []string {
@@ -61,6 +63,9 @@ var fbText = map[string]map[string]string{
 		"en": "Your name isn't known yet. Add your name, interests and budget in the profile for more personal suggestions."},
 	"whoAmIName": {"uz": "Siz %s. Yana nima bilan yordam kerak?", "ru": "Вы %s. Чем ещё помочь?", "en": "You are %s. How else can the assistant help?"},
 	"intro":      {"uz": "Bazada topildi:", "ru": "Найдено в базе:", "en": "Found in the base:"},
+	"events":     {"uz": "Yaqin kunlardagi tadbirlar:", "ru": "Ближайшие события:", "en": "Upcoming events:"},
+	"noEvents":   {"uz": "Yaqin kunlarga tadbirlar bazada yo'q.", "ru": "На ближайшие дни событий в базе нет.", "en": "No events in the base for the coming days."},
+	"rate":       {"uz": "Markaziy bank kursi: 1 %s = %s (%s).", "ru": "Курс Центрального банка: 1 %s = %s (%s).", "en": "Central Bank rate: 1 %s = %s (%s)."},
 	"none":       {"uz": "Bu haqda tekshirilgan ma'lumot yo'q. Shahar yoki joy turini aniqroq yozing (masalan: \"Samarqandda arzon osh\").", "ru": "Проверенной информации об этом нет. Уточните город или тип места (например: «недорогой плов в Самарканде»).", "en": "There is no verified information on this yet. Name a city or a type of place (for example: \"cheap plov in Samarkand\")."},
 	"cheap":      {"uz": "arzon", "ru": "недорого", "en": "budget"},
 	"family":     {"uz": "bolalar bilan qulay", "ru": "удобно с детьми", "en": "good for kids"},
@@ -131,6 +136,50 @@ func Fallback(ctx context.Context, req Request, t *Tools) (string, error) {
 	if req.Trip != nil && (len(hasAny(text, tripWords)) > 0 || strings.Contains(text, "-kun")) {
 		if ans := tripAnswer(req.Trip, text, lang, t.Now()); ans != "" {
 			return ans, nil
+		}
+	}
+	// tadbirlar (spektakl, konsert, festival) — joylar emas, tadbirlar ro'yxati
+	if len(hasAny(text, eventWords)) > 0 {
+		r, err := t.SearchEvents(ctx, SearchEventsInput{City: city})
+		if err != nil {
+			return "", err
+		}
+		list, _ := r.(map[string]any)["events"].([]eventBrief)
+		if len(list) == 0 {
+			return tr("noEvents", lang), nil
+		}
+		lines := make([]string, 0, len(list))
+		for i, e := range list {
+			if i == 6 {
+				break
+			}
+			parts := []string{e.Title}
+			if e.Venue != "" {
+				parts = append(parts, e.Venue)
+			}
+			parts = append(parts, e.Starts[:16])
+			if e.Free {
+				parts = append(parts, tr("free", lang))
+			} else if e.PriceUZS != nil {
+				parts = append(parts, fmtUZS(*e.PriceUZS, lang))
+			}
+			lines = append(lines, "• "+strings.Join(parts, ", "))
+		}
+		return tr("events", lang) + "\n" + strings.Join(lines, "\n"), nil
+	}
+	// valyuta kursi — taxmin emas, Markaziy bank kursi
+	if len(hasAny(text, currencyWordsFB)) > 0 && t.FX != nil {
+		code := "USD"
+		switch {
+		case len(hasAny(text, []string{"yevro", "evro", "евро", "eur"})) > 0:
+			code = "EUR"
+		case len(hasAny(text, []string{"rubl", "рубл", "rub"})) > 0:
+			code = "RUB"
+		}
+		if rates, err := t.FX.Rates(ctx); err == nil {
+			if r, ok := rates[code]; ok {
+				return fmt.Sprintf(tr("rate", lang), code, fmtUZS(int64(r.UZS+0.5), lang), r.Date), nil
+			}
 		}
 	}
 	if len(hasAny(text, stayWords)) > 0 && (city != "" || in.Near != nil) {
@@ -452,4 +501,13 @@ func profileValue(profile, key string) string {
 		}
 	}
 	return ""
+}
+
+// fmtUZS — "45 000 so'm" / "45 000 сум" / "45 000 UZS".
+func fmtUZS(v int64, lang string) string {
+	cur := map[string]string{"uz": "so'm", "ru": "сум", "en": "UZS"}[lang]
+	if cur == "" {
+		cur = "so'm"
+	}
+	return groupDigits(v) + " " + cur
 }

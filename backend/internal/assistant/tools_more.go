@@ -179,6 +179,18 @@ func (t *Tools) GetTrip(context.Context) (any, error) {
 
 // ---------- search_events ----------
 
+type eventBrief struct {
+	Title    string `json:"title"`
+	Kind     string `json:"kind"`
+	City     string `json:"city"`
+	Venue    string `json:"venue,omitempty"`
+	Starts   string `json:"starts"`
+	Ends     string `json:"ends"`
+	PriceUZS *int64 `json:"price_uzs,omitempty"`
+	Free     bool   `json:"free"`
+	Source   string `json:"source,omitempty"`
+}
+
 type SearchEventsInput struct {
 	City string `json:"city,omitempty"`
 	From string `json:"from,omitempty"` // YYYY-MM-DD
@@ -202,23 +214,12 @@ func (t *Tools) SearchEvents(ctx context.Context, in SearchEventsInput) (any, er
 	if err != nil {
 		return nil, err
 	}
-	type ev struct {
-		Title    string `json:"title"`
-		Kind     string `json:"kind"`
-		City     string `json:"city"`
-		Venue    string `json:"venue,omitempty"`
-		Starts   string `json:"starts"`
-		Ends     string `json:"ends"`
-		PriceUZS *int64 `json:"price_uzs,omitempty"`
-		Free     bool   `json:"free"`
-		Source   string `json:"source,omitempty"`
-	}
-	out := []ev{}
+	out := []eventBrief{}
 	for i, e := range list {
 		if i == 10 {
 			break
 		}
-		x := ev{Title: i18n.Pick(e.Title, t.Lang), Kind: e.Kind, City: e.CityID, Venue: i18n.Pick(e.Venue, t.Lang),
+		x := eventBrief{Title: i18n.Pick(e.Title, t.Lang), Kind: e.Kind, City: e.CityID, Venue: i18n.Pick(e.Venue, t.Lang),
 			Starts: e.StartsAt.In(tashkent).Format("2006-01-02 15:04 Mon"), Ends: e.EndsAt.In(tashkent).Format("2006-01-02 15:04"),
 			PriceUZS: e.Price, Free: e.IsFree}
 		if sr, ok := sourceFromURL(e.SourceURL, nil); ok {
