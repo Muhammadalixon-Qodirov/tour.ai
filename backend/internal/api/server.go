@@ -23,11 +23,11 @@ import (
 
 	"yoldosh/internal/auth"
 	"yoldosh/internal/diary"
+	"yoldosh/internal/fx"
 	"yoldosh/internal/geo"
 	"yoldosh/internal/i18n"
 	"yoldosh/internal/livefill"
 	"yoldosh/internal/mail"
-	"yoldosh/internal/fx"
 	"yoldosh/internal/media"
 	"yoldosh/internal/platform"
 	"yoldosh/internal/store"
@@ -52,8 +52,10 @@ type Server struct {
 	lens    *pricing.Groq   // nil — kalit yo'q (/lens/identify 503)
 	markets *pricing.Searcher
 	fx      *fx.CBU // Markaziy bank valyuta kursi (AI: get_exchange_rate)
-	stt     *speech.STT // nil — STT yo'q (503)
-	live    livefill.Provider // nil — Google Places kaliti yo'q (joy ochilganda jonli boyitish o'chiq)
+	// intentAI — "Aqlli yig'ish" gapini tushunish (Groq JSON); nil — faqat kalit so'zlar
+	intentAI *assistant.Groq
+	stt      *speech.STT       // nil — STT yo'q (503)
+	live     livefill.Provider // nil — Google Places kaliti yo'q (joy ochilganda jonli boyitish o'chiq)
 	// Lens vision va joy moslash natijalari keshi (rasm xeshi + joylashuv), 6 soat
 	lensCache *lensMemo
 }
@@ -80,6 +82,7 @@ func NewServer(cfg platform.Config, st *store.Store) *Server {
 		slog.Info("jonli boyitish yoqildi (joy ochilganda rasm/reyting)", "manba", s.live.Source())
 	}
 	s.ai = assistant.New(cfg.AnthropicKey, cfg.GroqKey, cfg.AIModel, cfg.AIEffort)
+	s.intentAI = assistant.NewGroq(cfg.GroqKey, "")
 	if s.ai != nil {
 		slog.Info("AI yordamchi yoqildi", "model", s.ai.Name())
 	}
@@ -160,6 +163,7 @@ func (s *Server) Handler() http.Handler {
 	user("PATCH /api/v1/guide/conversations/{id}", s.renameConversation)
 	user("DELETE /api/v1/guide/conversations/{id}", s.deleteConversation)
 	mux.Handle("POST /api/v1/places/suggest", s.requireUser(s.rate("suggest", 5, http.HandlerFunc(s.suggestPlace))))
+	mux.Handle("POST /api/v1/smart/intent", s.optionalUser(s.rate("smart-intent", 30, http.HandlerFunc(s.smartIntent))))
 	mux.Handle("POST /api/v1/places/suggest/media", s.requireUser(s.rate("suggest-media", 30, http.HandlerFunc(s.uploadSuggestMedia))))
 	user("GET /api/v1/me/saved", s.listSaved)
 	user("PUT /api/v1/me/saved/{placeId}", s.setSaved(true))
