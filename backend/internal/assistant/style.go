@@ -32,12 +32,12 @@ func special(r rune) bool {
 // Raqamlar orasidagi "–" (45 000–60 000) o'zgarmaydi.
 // Modeldan ba'zan ichki maydon nomlari matnga o'tib ketadi: "hozir ochiq (open_now true)". Ular olib tashlanadi.
 var (
-	internalParen = regexp.MustCompile(`\s*\((?:[^()]*\b)?(?:open_now|price_level|family_friendly|trust|distance_m|novelty|place_id|is_free)\b[^()]*\)`)
+	internalParen = regexp.MustCompile(`\s*\((?:[^()]*\b)?(?:open_now|price_level|family_friendly|trust|distance_m|novelty|place_id|is_free)\b[^()]*\)|\s*\((?:mid|cheap|comfort|level)\)`)
 	internalBare  = regexp.MustCompile(`\b(?:open_now|price_level|family_friendly|is_free)\s*[:=]?\s*(?:true|false|null|\d)\b`)
 )
 
 func stripInternal(s string) string {
-	if !strings.Contains(s, "_") {
+	if !strings.Contains(s, "_") && !strings.Contains(s, "(") {
 		return s
 	}
 	return internalBare.ReplaceAllString(internalParen.ReplaceAllString(s, ""), "")
