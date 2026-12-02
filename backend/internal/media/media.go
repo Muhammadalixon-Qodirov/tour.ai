@@ -83,10 +83,33 @@ func Process(r io.Reader) ([]byte, int, int, error) {
 	return out.Bytes(), w, h, nil
 }
 
+// ---------- Video (joy taklifi uchun) ----------
+
+// MaxVideoBytes — taklifga biriktiriladigan video chegarasi (~30 soniyalik telefon videosi).
+const MaxVideoBytes = 60 << 20
+
+var ErrNotVideo = errors.New("faqat MP4 yoki MOV video")
+
+// VideoExt — fayl boshidan (ISO-BMFF "ftyp" qutisi) videoni taniydi: QuickTime → "mov", qolgani → "mp4".
+// Mijoz aytgan tur yoki fayl nomiga ishonilmaydi. Video emas bo'lsa ErrNotVideo.
+func VideoExt(head []byte) (string, error) {
+	if len(head) < 12 || string(head[4:8]) != "ftyp" {
+		return "", ErrNotVideo
+	}
+	if string(head[8:12]) == "qt  " {
+		return "mov", nil
+	}
+	return "mp4", nil
+}
+
+// NewVideoName — video uchun tasodifiy nom.
+func NewVideoName(ext string) string { return uuid.Must(uuid.NewV7()).String() + "." + ext }
+
 // NewName — tasodifiy fayl nomi (mijoz nomi hech qachon ishlatilmaydi).
 func NewName() string { return uuid.Must(uuid.NewV7()).String() + ".jpg" }
 
-var safeName = regexp.MustCompile(`^[0-9a-f-]{36}\.jpg$`)
+// Fayl nomi: tasodifiy uuid + ruxsat etilgan kengaytma (rasm .jpg; taklif videolari .mp4 / .mov).
+var safeName = regexp.MustCompile(`^[0-9a-f-]{36}\.(jpg|mp4|mov)$`)
 
 func SafeName(name string) bool { return safeName.MatchString(name) }
 

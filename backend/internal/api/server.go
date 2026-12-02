@@ -158,6 +158,7 @@ func (s *Server) Handler() http.Handler {
 	user("PATCH /api/v1/guide/conversations/{id}", s.renameConversation)
 	user("DELETE /api/v1/guide/conversations/{id}", s.deleteConversation)
 	mux.Handle("POST /api/v1/places/suggest", s.requireUser(s.rate("suggest", 5, http.HandlerFunc(s.suggestPlace))))
+	mux.Handle("POST /api/v1/places/suggest/media", s.requireUser(s.rate("suggest-media", 30, http.HandlerFunc(s.uploadSuggestMedia))))
 	user("GET /api/v1/me/saved", s.listSaved)
 	user("PUT /api/v1/me/saved/{placeId}", s.setSaved(true))
 	user("DELETE /api/v1/me/saved/{placeId}", s.setSaved(false))
