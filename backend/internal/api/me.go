@@ -61,7 +61,7 @@ type meDTO struct {
 	Lang          string   `json:"lang"`
 	IsRegistered  bool     `json:"isRegistered"`
 	Email         *string  `json:"email,omitempty"`
-	AuthProviders []string `json:"authProviders"` // "google", "email"
+	AuthProviders []string `json:"authProviders"` // "google", "email", "password"
 	AvatarURL     *string  `json:"avatarUrl,omitempty"`
 	IsResident    *bool    `json:"isResident"` // O'zbekiston rezidenti: kirish narxi shunga qarab ko'rsatiladi
 	DisplayName   *string  `json:"displayName,omitempty"`
@@ -88,6 +88,9 @@ func (s *Server) meFor(r *http.Request, u store.User) (meDTO, error) {
 	}
 	if u.Email != nil && u.EmailVerified {
 		d.AuthProviders = append(d.AuthProviders, "email")
+	}
+	if u.HasPassword {
+		d.AuthProviders = append(d.AuthProviders, "password")
 	}
 	if d.Interests == nil {
 		d.Interests = []string{}

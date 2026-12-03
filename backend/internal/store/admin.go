@@ -22,12 +22,14 @@ type AdminUser struct {
 	PasswordHash string
 	Role         string
 	Disabled     bool
+	// PasswordChangedAt — parol panel orqali oxirgi marta o'zgargan vaqt; undan oldingi tokenlar bekor.
+	PasswordChangedAt *time.Time
 }
 
 func (s *Store) AdminByEmail(ctx context.Context, email string) (AdminUser, error) {
 	var a AdminUser
-	err := s.DB.QueryRow(ctx, `SELECT id, email, name, password_hash, role, disabled FROM admin_users WHERE lower(email) = lower($1)`, email).
-		Scan(&a.ID, &a.Email, &a.Name, &a.PasswordHash, &a.Role, &a.Disabled)
+	err := s.DB.QueryRow(ctx, `SELECT id, email, name, password_hash, role, disabled, password_changed_at FROM admin_users WHERE lower(email) = lower($1)`, email).
+		Scan(&a.ID, &a.Email, &a.Name, &a.PasswordHash, &a.Role, &a.Disabled, &a.PasswordChangedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, ErrNotFound
 	}
@@ -36,8 +38,8 @@ func (s *Store) AdminByEmail(ctx context.Context, email string) (AdminUser, erro
 
 func (s *Store) AdminByID(ctx context.Context, id string) (AdminUser, error) {
 	var a AdminUser
-	err := s.DB.QueryRow(ctx, `SELECT id, email, name, password_hash, role, disabled FROM admin_users WHERE id = $1`, id).
-		Scan(&a.ID, &a.Email, &a.Name, &a.PasswordHash, &a.Role, &a.Disabled)
+	err := s.DB.QueryRow(ctx, `SELECT id, email, name, password_hash, role, disabled, password_changed_at FROM admin_users WHERE id = $1`, id).
+		Scan(&a.ID, &a.Email, &a.Name, &a.PasswordHash, &a.Role, &a.Disabled, &a.PasswordChangedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, ErrNotFound
 	}
@@ -49,6 +51,46 @@ func (s *Store) UpsertAdmin(ctx context.Context, id, email, name, hash, role str
 	_, err := s.DB.Exec(ctx, `INSERT INTO admin_users (id, email, name, password_hash, role) VALUES ($1, lower($2), $3, $4, $5)
 		ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, role = EXCLUDED.role,
 		  name = COALESCE(NULLIF(EXCLUDED.name, ''), admin_users.name), disabled = false`, id, email, name, hash, role)
+	return err
+}
+
+// ---------- Admin parolini tiklash ----------
+
+// CountRecentAdminResets — bitta admin uchun `since` dan beri yaratilgan tiklash havolalari soni.
+func (s *Store) CountRecentAdminResets(ctx context.Context, adminID string, since time.Time) (int, error) {
+	var n int
+	err := s.DB.QueryRow(ctx, `SELECT count(*) FROM admin_password_resets WHERE admin_id = $1 AND created_at >= $2`, adminID, since).Scan(&n)
+	return n, err
+}
+
+// CreateAdminReset — yangi bir martalik havola (token xeshi bilan).
+func (s *Store) CreateAdminReset(ctx context.Context, adminID, tokenHash string, expires, now time.Time) error {
+	_, err := s.DB.Exec(ctx, `INSERT INTO admin_password_resets (token_hash, admin_id, expires_at, created_at) VALUES ($1, $2, $3, $4)`, tokenHash, adminID, expires, now)
+	return err
+}
+
+// UseAdminReset — havola ishlatilmagan va muddati o'tmagan bo'lsa, uni (va shu adminning boshqa
+// ochiq havolalarini) yopadi va admin id sini qaytaradi. Aks holda ErrNotFound.
+func (s *Store) UseAdminReset(ctx context.Context, tokenHash string, now time.Time) (string, error) {
+	var id string
+	err := s.DB.QueryRow(ctx, `UPDATE admin_password_resets SET used_at = $2
+		WHERE token_hash = $1 AND used_at IS NULL AND expires_at > $2 RETURNING admin_id`, tokenHash, now).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	_, err = s.DB.Exec(ctx, `UPDATE admin_password_resets SET used_at = $2 WHERE admin_id = $1 AND used_at IS NULL`, id, now)
+	return id, err
+}
+
+// SetAdminPassword — yangi parol xeshi; `at` dan oldin berilgan tokenlar endi qabul qilinmaydi.
+func (s *Store) SetAdminPassword(ctx context.Context, id, hash string, at time.Time) error {
+	tag, err := s.DB.Exec(ctx, `UPDATE admin_users SET password_hash = $2, password_changed_at = $3 WHERE id = $1`, id, hash, at)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
 	return err
 }
 

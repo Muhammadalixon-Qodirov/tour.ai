@@ -402,6 +402,7 @@ type User struct {
 	IsResident      *bool
 	PartnerID       *string // role = partner: qaysi hamkor xodimi
 	AnalyticsOptOut bool    // true: safarlari Safar Insights statistikasiga kirmaydi
+	HasPassword     bool    // email + parol bilan kira oladi
 }
 
 // DeviceSession — qurilma bo'yicha foydalanuvchini topadi yoki yaratadi.
@@ -452,9 +453,9 @@ func getUser(ctx context.Context, q querier, id string) (User, error) {
 func getUserWhere(ctx context.Context, q querier, where string, arg any) (User, error) {
 	var u User
 	err := q.QueryRow(ctx, `SELECT id, lang, role, interests, companion, pace, budget, display_name, email, email_verified,
-		google_sub, avatar_url, is_resident, partner_id, analytics_opt_out FROM users WHERE `+where, arg).
+		google_sub, avatar_url, is_resident, partner_id, analytics_opt_out, password_hash IS NOT NULL FROM users WHERE `+where, arg).
 		Scan(&u.ID, &u.Lang, &u.Role, &u.Interests, &u.Companion, &u.Pace, &u.Budget, &u.DisplayName, &u.Email,
-			&u.EmailVerified, &u.GoogleSub, &u.AvatarURL, &u.IsResident, &u.PartnerID, &u.AnalyticsOptOut)
+			&u.EmailVerified, &u.GoogleSub, &u.AvatarURL, &u.IsResident, &u.PartnerID, &u.AnalyticsOptOut, &u.HasPassword)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return u, ErrNotFound
 	}

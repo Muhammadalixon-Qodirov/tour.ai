@@ -23,6 +23,9 @@ func NewUserID() string { return "u_" + uuid.Must(uuid.NewV7()).String() }
 // IsRegistered — Google yoki email orqali kirgan hisob.
 func (u User) IsRegistered() bool { return u.Email != nil || u.GoogleSub != nil }
 
+// Parol qo'yilganmi (getUserWhere to'ldiradi).
+func (u User) PasswordSet() bool { return u.HasPassword }
+
 func (s *Store) userBy(ctx context.Context, where string, arg any) (User, error) {
 	return getUserWhere(ctx, s.DB, where, arg)
 }
@@ -43,27 +46,48 @@ func (s *Store) CountRecentCodes(ctx context.Context, email string, since time.T
 	return n, err
 }
 
-// CreateAuthCode — yangi kod; shu email ning oldingi ishlatilmagan kodlari bekor qilinadi.
+// CreateAuthCode — yangi kirish kodi (email-kod bilan kirish).
 func (s *Store) CreateAuthCode(ctx context.Context, email, hash string, expires time.Time) error {
+	return s.CreateAuthCodeFor(ctx, email, CodeLogin, hash, expires, nil)
+}
+
+// Kod maqsadlari.
+const (
+	CodeLogin  = "login"
+	CodeSignup = "signup"
+	CodeReset  = "reset"
+)
+
+// CreateAuthCodeFor — shu email va maqsad uchun yangi kod; oldingi ishlatilmagan kodlar bekor qilinadi.
+// data — signup uchun tasdiqlangunga qadar saqlanadigan ma'lumot (parol xeshi, ism).
+func (s *Store) CreateAuthCodeFor(ctx context.Context, email, purpose, hash string, expires time.Time, data []byte) error {
 	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE auth_codes SET consumed_at = now() WHERE email = $1 AND consumed_at IS NULL`, email); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE auth_codes SET consumed_at = now() WHERE email = $1 AND purpose = $2 AND consumed_at IS NULL`, email, purpose); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO auth_codes (email, code_hash, expires_at) VALUES ($1,$2,$3)`, email, hash, expires)
+		_, err := tx.Exec(ctx, `INSERT INTO auth_codes (email, purpose, code_hash, expires_at, data) VALUES ($1,$2,$3,$4,$5)`, email, purpose, hash, expires, data)
 		return err
 	})
 }
 
-// ConsumeAuthCode — eng oxirgi faol kodni tekshiradi. Noto'g'ri bo'lsa urinish soni oshadi.
+// ConsumeAuthCode — eng oxirgi faol kirish kodini tekshiradi. Noto'g'ri bo'lsa urinish soni oshadi.
 func (s *Store) ConsumeAuthCode(ctx context.Context, email, hash string, now time.Time) error {
+	_, err := s.ConsumeAuthCodeFor(ctx, email, CodeLogin, hash, now)
+	return err
+}
+
+// ConsumeAuthCodeFor — shu maqsaddagi eng oxirgi faol kodni tekshiradi va uning data sini qaytaradi.
+// Noto'g'ri kod urinishlar sonini oshiradi; MaxCodeAttempts dan keyin kod qulflanadi.
+func (s *Store) ConsumeAuthCodeFor(ctx context.Context, email, purpose, hash string, now time.Time) ([]byte, error) {
 	var result error // commit dan keyin qaytariladi (urinishlar soni saqlanib qolishi uchun)
+	var data []byte
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		var id int64
 		var want string
 		var attempts int
-		err := tx.QueryRow(ctx, `SELECT id, code_hash, attempts FROM auth_codes
-			WHERE email = $1 AND consumed_at IS NULL AND expires_at > $2 ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
-			email, now).Scan(&id, &want, &attempts)
+		err := tx.QueryRow(ctx, `SELECT id, code_hash, attempts, data FROM auth_codes
+			WHERE email = $1 AND purpose = $2 AND consumed_at IS NULL AND expires_at > $3 ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+			email, purpose, now).Scan(&id, &want, &attempts, &data)
 		if errors.Is(err, pgx.ErrNoRows) {
 			result = ErrCodeInvalid
 			return nil
@@ -84,9 +108,53 @@ func (s *Store) ConsumeAuthCode(ctx context.Context, email, hash string, now tim
 		return err
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return result
+	if result != nil {
+		return nil, result
+	}
+	return data, nil
+}
+
+// ---------- Parol ----------
+
+// UserPassword — email bo'yicha hisob va uning parol xeshi ("" — parol qo'yilmagan). Topilmasa ErrNotFound.
+func (s *Store) UserPassword(ctx context.Context, email string) (User, string, error) {
+	u, err := s.UserByEmail(ctx, email)
+	if err != nil {
+		return u, "", err
+	}
+	var hash *string
+	if err := s.DB.QueryRow(ctx, `SELECT password_hash FROM users WHERE id = $1`, u.ID).Scan(&hash); err != nil {
+		return u, "", err
+	}
+	if hash == nil {
+		return u, "", nil
+	}
+	return u, *hash, nil
+}
+
+// PasswordHashOf — hisobning parol xeshi ("" — yo'q).
+func (s *Store) PasswordHashOf(ctx context.Context, userID string) (string, error) {
+	var hash *string
+	err := s.DB.QueryRow(ctx, `SELECT password_hash FROM users WHERE id = $1`, userID).Scan(&hash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil || hash == nil {
+		return "", err
+	}
+	return *hash, nil
+}
+
+// SetUserPassword — yangi parol. Email kod bilan tasdiqlangan yo'ldan kelgani uchun email_verified ham yoqiladi.
+func (s *Store) SetUserPassword(ctx context.Context, userID, hash string, at time.Time) error {
+	tag, err := s.DB.Exec(ctx, `UPDATE users SET password_hash = $2, password_changed_at = $3,
+		email_verified = email_verified OR email IS NOT NULL WHERE id = $1`, userID, hash, at)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
 }
 
 // ---------- Hisoblar ----------

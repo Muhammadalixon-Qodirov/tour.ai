@@ -52,6 +52,12 @@ func (s *Server) requireAdmin(next http.Handler) http.Handler {
 			writeError(w, r, http.StatusUnauthorized, "unauthorized", false)
 			return
 		}
+		// Parol o'zgargandan keyin undan oldin berilgan tokenlar (eski sessiyalar) qabul qilinmaydi.
+		// JWT vaqti soniyagacha yaxlitlanadi, shuning uchun solishtirish ham soniyada.
+		if a.PasswordChangedAt != nil && (c.IssuedAt == nil || c.IssuedAt.Time.Before(a.PasswordChangedAt.Truncate(time.Second))) {
+			writeError(w, r, http.StatusUnauthorized, "unauthorized", false)
+			return
+		}
 		ctx := context.WithValue(r.Context(), keyAdmin, a)
 		ctx = context.WithValue(ctx, keyUser, a.ID)
 		next.ServeHTTP(w, r.WithContext(ctx))
