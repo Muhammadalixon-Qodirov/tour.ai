@@ -5,9 +5,10 @@ POST /transcribe  body: istalgan audio (webm/ogg/m4a/mp3/wav), ixtiyoriy ?lang=u
 POST /convert    body: istalgan audio -> 16 kHz mono WAV (Groq Whisper ga yuborishdan oldin: telefonlar turli
                   konteyner yozadi, Groq ba'zisini rad etadi). Model ishlatilmaydi — tez (~50 ms).
 GET  /health      -> {"ok": true}
-Bir vaqtda bitta so'rov (umumiy server CPU sini to'ldirmaslik uchun), audio diskka yozilmaydi.
+Bir vaqtda bitta so'rov (umumiy server CPU sini to'ldirmaslik uchun). Audio faqat RAM dagi vaqtinchalik faylda
+(/dev/shm, ffmpeg uchun) turadi va darhol o'chiriladi.
 """
-import json, os, subprocess, threading, time
+import json, os, subprocess, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
@@ -19,9 +20,19 @@ model = WhisperModel("/model", device="cpu", compute_type="int8", cpu_threads=TH
 lock = threading.Lock()
 
 
+def ffmpeg(audio, fmt):
+    """Telefon m4a sida "moov" fayl oxirida bo'ladi — pipe dan o'qib bo'lmaydi ("partial file"), shuning uchun
+    vaqtinchalik faylga (RAM: /dev/shm) yoziladi va darhol o'chiriladi."""
+    d = "/dev/shm" if os.path.isdir("/dev/shm") else None
+    with tempfile.NamedTemporaryFile(dir=d, suffix=".audio") as f:
+        f.write(audio)
+        f.flush()
+        return subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", f.name, "-t", str(MAX_S), "-ac", "1",
+                               "-ar", "16000", "-f", fmt, "pipe:1"], capture_output=True, timeout=60)
+
+
 def decode(audio):
-    p = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-t", str(MAX_S), "-ac", "1",
-                        "-ar", "16000", "-f", "s16le", "pipe:1"], input=audio, capture_output=True, timeout=60)
+    p = ffmpeg(audio, "s16le")
     if p.returncode != 0 or len(p.stdout) < 3200:
         raise ValueError("audio o'qilmadi: " + p.stderr.decode(errors="replace")[:160])
     return np.frombuffer(p.stdout, np.int16).astype(np.float32) / 32768.0
@@ -49,8 +60,7 @@ class H(BaseHTTPRequestHandler):
         if n <= 0 or n > 12 * 1024 * 1024:
             return self.reply(400, {"error": "audio 1 bayt..12 MB"})
         if self.path.startswith("/convert"):
-            p = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-t", str(MAX_S), "-ac", "1",
-                                "-ar", "16000", "-f", "wav", "pipe:1"], input=self.rfile.read(n), capture_output=True, timeout=60)
+            p = ffmpeg(self.rfile.read(n), "wav")
             if p.returncode != 0 or len(p.stdout) < 3200 + 44:
                 return self.reply(400, {"error": "audio o'qilmadi: " + p.stderr.decode(errors="replace")[:200]})
             self.send_response(200)

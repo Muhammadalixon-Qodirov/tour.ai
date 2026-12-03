@@ -12,7 +12,7 @@ Dvigatellar (teskari SSH tunnellar orqali, LexSim bilan bir xil):
   CPU Kotib  127.0.0.1:7009  (sekinroq, zaxira)
 GPU ishlamasa 30 s davomida unga urinilmaydi ("o'chirgich"). Faqat standart kutubxona + ffmpeg.
 """
-import json, os, socket, socketserver, subprocess, threading, time, urllib.request, uuid
+import json, os, socket, socketserver, subprocess, tempfile, threading, time, urllib.request, uuid
 from http.server import BaseHTTPRequestHandler
 
 SOCK = os.environ.get("STT_SOCKET", "/run/stt/stt.sock")
@@ -27,8 +27,13 @@ locks = {e["port"]: threading.Lock() for e in ENGINES}
 
 
 def to_wav(audio, max_s):
-    p = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-t", str(max_s), "-ac", "1",
-                        "-ar", "16000", "-f", "wav", "pipe:1"], input=audio, capture_output=True, timeout=60)
+    # telefon m4a sida "moov" oxirida — pipe dan o'qib bo'lmaydi ("partial file"); RAM dagi vaqtinchalik fayl
+    d = "/dev/shm" if os.path.isdir("/dev/shm") else None
+    with tempfile.NamedTemporaryFile(dir=d, suffix=".audio") as f:
+        f.write(audio)
+        f.flush()
+        p = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", f.name, "-t", str(max_s), "-ac", "1",
+                            "-ar", "16000", "-f", "wav", "pipe:1"], capture_output=True, timeout=60)
     if p.returncode != 0 or len(p.stdout) < 1000:
         raise ValueError("audio o'qilmadi: " + p.stderr.decode(errors="replace")[:200])
     return p.stdout

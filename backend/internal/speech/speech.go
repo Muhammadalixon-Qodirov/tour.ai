@@ -2,8 +2,8 @@
 //
 // O'zbekcha — avval Kotib modeli (o'zbekcha uchun eng aniq, WER ~13 %, tinish belgilari bilan):
 //  1. GPU Kotib (stt-relay orqali, unix-socket; GPU kompyuter yoqiq bo'lsa, eng tez);
-//  2. Groq Whisper — tez zaxira (GPU o'chiq bo'lsa; aniqligi pastroq, lekin 1-2 s);
-//  3. serverning o'zidagi Kotib (stt-kotib xizmati, CPU) — 4 s audioga ~30 s, oxirgi chora.
+//  2. GPU o'chiq bo'lsa: serverdagi CPU Kotib (aniq, bir necha soniya) va Groq Whisper (tez, aniqligi pastroq)
+//     bir vaqtda; Kotib KotibWait ichida javob bersa — Kotib, aks holda Whisper.
 //
 // Ruscha va inglizcha — Groq Whisper (Kotib faqat o'zbekcha). Kirill o'zbekcha natija lotinga o'giriladi.
 package speech
@@ -82,8 +82,11 @@ var ErrUnavailable = errors.New("stt unavailable")
 // ErrBadAudio — audio o'qilmadi yoki juda qisqa.
 var ErrBadAudio = errors.New("bad audio")
 
-// Transcribe — lang: uz | ru | en. O'zbekcha: GPU Kotib (eng aniq) → Groq Whisper (tez zaxira: GPU kompyuter
-// o'chiq bo'lsa serverdagi CPU Kotib 4 s audioni ~30 s o'qiydi va ilova kutolmaydi) → serverdagi CPU Kotib.
+// KotibWait — GPU o'chiq bo'lsa serverdagi Kotib (aniq) natijasini shuncha kutamiz; ulgurmasa Whisper (tez).
+var KotibWait = 12 * time.Second
+
+// Transcribe — lang: uz | ru | en. O'zbekcha: GPU Kotib (eng aniq, ~1 s) → bo'lmasa serverdagi CPU Kotib va
+// Groq Whisper bir vaqtda: Kotib KotibWait ichida javob bersa — Kotib (o'zbekchada ancha aniq), aks holda Whisper.
 func (s *STT) Transcribe(ctx context.Context, audio []byte, filename, lang string) (Result, error) {
 	var errs []string
 	if lang == "uz" {
@@ -100,35 +103,88 @@ func (s *STT) Transcribe(ctx context.Context, audio []byte, filename, lang strin
 				errs = append(errs, err.Error())
 			}
 		}
-		if len(s.groqKeys) > 0 { // Whisper — tez zaxira (1-2 s); kirill natija Clean da lotinga o'tadi
-			// telefon yozuvi avval 16 kHz WAV ga (Groq ba'zi Android m4a larini rad etadi); bo'lmasa — asl fayl
-			gAudio, gName := audio, filename
-			if wav, err := s.toWAV(ctx, audio); err == nil {
-				gAudio, gName = wav, "audio.wav"
-			} else if errors.Is(err, ErrBadAudio) {
-				return Result{}, err
-			}
-			text, err := s.viaGroq(ctx, gAudio, gName, lang)
-			if err == nil && strings.TrimSpace(text) != "" {
-				return Result{Text: Clean(text, lang), Lang: lang, Engine: "whisper"}, nil
-			}
-			if errors.Is(err, ErrBadAudio) {
-				return Result{}, err
-			}
-			if err != nil {
-				errs = append(errs, err.Error())
+		type out struct {
+			r   Result
+			err error
+		}
+		var kotibCh, whisperCh chan out
+		if s.kotibURL != "" {
+			kotibCh = make(chan out, 1)
+			go func() {
+				r, err := s.viaKotib(ctx, audio)
+				r.Lang, r.Text = lang, Clean(r.Text, lang)
+				kotibCh <- out{r, err}
+			}()
+		}
+		if len(s.groqKeys) > 0 {
+			whisperCh = make(chan out, 1)
+			go func() {
+				// telefon yozuvi avval 16 kHz WAV ga (Groq ba'zi Android m4a larini rad etadi); bo'lmasa — asl fayl
+				gAudio, gName := audio, filename
+				if wav, err := s.toWAV(ctx, audio); err == nil {
+					gAudio, gName = wav, "audio.wav"
+				} else if errors.Is(err, ErrBadAudio) {
+					whisperCh <- out{err: err}
+					return
+				}
+				text, err := s.viaGroq(ctx, gAudio, gName, lang)
+				if err == nil && (strings.TrimSpace(text) == "" || promptEcho(text, lang)) {
+					err = errors.New("whisper: bo'sh yoki namuna jumla")
+				}
+				whisperCh <- out{Result{Text: Clean(text, lang), Lang: lang, Engine: "whisper"}, err}
+			}()
+		}
+		// 1) Kotib — KotibWait ichida
+		if kotibCh != nil {
+			timer := time.NewTimer(KotibWait)
+			select {
+			case o := <-kotibCh:
+				timer.Stop()
+				if o.err == nil && strings.TrimSpace(o.r.Text) != "" {
+					return o.r, nil
+				}
+				if o.err != nil {
+					if errors.Is(o.err, ErrBadAudio) && whisperCh == nil {
+						return Result{}, o.err
+					}
+					errs = append(errs, o.err.Error())
+				}
+				kotibCh = nil
+			case <-timer.C:
+				errs = append(errs, "kotib: kutish vaqti o'tdi")
+			case <-ctx.Done():
+				timer.Stop()
+				return Result{}, fmt.Errorf("%w: %v", ErrUnavailable, ctx.Err())
 			}
 		}
-		if s.kotibURL != "" { // serverdagi Kotib (CPU) — sekin, oxirgi chora
-			r, err := s.viaKotib(ctx, audio)
-			if err == nil {
-				r.Lang, r.Text = lang, Clean(r.Text, lang)
-				return r, nil
+		// 2) Whisper
+		if whisperCh != nil {
+			select {
+			case o := <-whisperCh:
+				if o.err == nil {
+					return o.r, nil
+				}
+				if errors.Is(o.err, ErrBadAudio) {
+					return Result{}, o.err
+				}
+				errs = append(errs, o.err.Error())
+			case <-ctx.Done():
+				return Result{}, fmt.Errorf("%w: %v", ErrUnavailable, ctx.Err())
 			}
-			if errors.Is(err, ErrBadAudio) {
-				return Result{}, err
+		}
+		// 3) Whisper ham bo'lmasa — kechiksa ham Kotibni kutamiz
+		if kotibCh != nil {
+			select {
+			case o := <-kotibCh:
+				if o.err == nil {
+					return o.r, nil
+				}
+				if errors.Is(o.err, ErrBadAudio) {
+					return Result{}, o.err
+				}
+				errs = append(errs, o.err.Error())
+			case <-ctx.Done():
 			}
-			errs = append(errs, err.Error())
 		}
 		return Result{}, fmt.Errorf("%w: %s", ErrUnavailable, strings.Join(errs, "; "))
 	}
@@ -215,9 +271,20 @@ func (s *STT) viaRelay(ctx context.Context, audio []byte) (Result, error) {
 
 // prompts — Whisper ga til va yozuvni ko'rsatuvchi namuna (lotin o'zbekcha, sayohat so'zlari).
 var prompts = map[string]string{
-	"uz": "Assalomu alaykum. Samarqanddagi Registon maydoniga qanday boraman? Buxoroda arzon mehmonxona qayerda? Toshkentda osh qayerda yeyish mumkin?",
+	"uz": "Toshkent, Samarqand, Buxoro, Xiva, Registon, Chorsu bozori, mehmonxona, muzey, osh, taksi, qayerda, qanday boraman.",
 	"ru": "Здравствуйте. Как добраться до площади Регистан в Самарканде? Где недорогая гостиница в Бухаре?",
 	"en": "Hello. How do I get to Registan Square in Samarkand? Where is a cheap hotel in Bukhara?",
+}
+
+// promptEcho — jim/shovqinli yozuvda Whisper namuna matnni (prompts) qaytaradi. O'zbekcha namuna — so'zlar ro'yxati
+// (haqiqiy gap emas), shuning uchun uning bo'lagi (3+ so'z, so'z chegarasida) aynan qaytsa — nutq bo'lmagan.
+func promptEcho(text, lang string) bool {
+	norm := func(s string) string {
+		s = strings.ToLower(CyrToLat(s))
+		return strings.Join(strings.FieldsFunc(s, func(r rune) bool { return !isLetter(r) && r != '\'' }), " ")
+	}
+	p, t := norm(prompts[lang]), norm(text)
+	return p != "" && len(strings.Fields(t)) >= 3 && strings.Contains(" "+p+" ", " "+t+" ")
 }
 
 func (s *STT) viaGroq(ctx context.Context, audio []byte, filename, lang string) (string, error) {
