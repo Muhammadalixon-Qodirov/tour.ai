@@ -2,6 +2,8 @@
 
 POST /transcribe  body: istalgan audio (webm/ogg/m4a/mp3/wav), ixtiyoriy ?lang=uz
                   -> {"text": "...", "engine": "kotib-local", "audioSeconds": 3.2, "ms": 2100}
+POST /convert    body: istalgan audio -> 16 kHz mono WAV (Groq Whisper ga yuborishdan oldin: telefonlar turli
+                  konteyner yozadi, Groq ba'zisini rad etadi). Model ishlatilmaydi — tez (~50 ms).
 GET  /health      -> {"ok": true}
 Bir vaqtda bitta so'rov (umumiy server CPU sini to'ldirmaslik uchun), audio diskka yozilmaydi.
 """
@@ -41,11 +43,22 @@ class H(BaseHTTPRequestHandler):
         self.reply(200, {"ok": True}) if self.path == "/health" else self.reply(404, {"error": "not_found"})
 
     def do_POST(self):
-        if not self.path.startswith("/transcribe"):
+        if not (self.path.startswith("/transcribe") or self.path.startswith("/convert")):
             return self.reply(404, {"error": "not_found"})
         n = int(self.headers.get("Content-Length") or 0)
         if n <= 0 or n > 12 * 1024 * 1024:
             return self.reply(400, {"error": "audio 1 bayt..12 MB"})
+        if self.path.startswith("/convert"):
+            p = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-t", str(MAX_S), "-ac", "1",
+                                "-ar", "16000", "-f", "wav", "pipe:1"], input=self.rfile.read(n), capture_output=True, timeout=60)
+            if p.returncode != 0 or len(p.stdout) < 3200 + 44:
+                return self.reply(400, {"error": "audio o'qilmadi: " + p.stderr.decode(errors="replace")[:200]})
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/wav")
+            self.send_header("Content-Length", str(len(p.stdout)))
+            self.end_headers()
+            self.wfile.write(p.stdout)
+            return
         try:
             pcm = decode(self.rfile.read(n))
         except Exception as e:  # noqa: BLE001

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -53,6 +54,8 @@ func (s *Server) speechSTT(w http.ResponseWriter, r *http.Request) {
 	res, err := s.stt.Transcribe(ctx, audio, hdr.Filename, lang)
 	switch {
 	case errors.Is(err, speech.ErrBadAudio):
+		head := audio[:min(12, len(audio))]
+		slog.Warn("stt: audio o'qilmadi", "err", err, "bytes", len(audio), "name", hdr.Filename, "head", fmt.Sprintf("%x", head))
 		writeValidation(w, r, fieldErrors{"audio": "audio o'qilmadi (webm, ogg, m4a, mp3, wav)"})
 		return
 	case errors.Is(err, speech.ErrUnavailable):

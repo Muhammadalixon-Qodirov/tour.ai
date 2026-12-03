@@ -101,7 +101,14 @@ func (s *STT) Transcribe(ctx context.Context, audio []byte, filename, lang strin
 			}
 		}
 		if len(s.groqKeys) > 0 { // Whisper — tez zaxira (1-2 s); kirill natija Clean da lotinga o'tadi
-			text, err := s.viaGroq(ctx, audio, filename, lang)
+			// telefon yozuvi avval 16 kHz WAV ga (Groq ba'zi Android m4a larini rad etadi); bo'lmasa — asl fayl
+			gAudio, gName := audio, filename
+			if wav, err := s.toWAV(ctx, audio); err == nil {
+				gAudio, gName = wav, "audio.wav"
+			} else if errors.Is(err, ErrBadAudio) {
+				return Result{}, err
+			}
+			text, err := s.viaGroq(ctx, gAudio, gName, lang)
 			if err == nil && strings.TrimSpace(text) != "" {
 				return Result{Text: Clean(text, lang), Lang: lang, Engine: "whisper"}, nil
 			}
@@ -133,6 +140,33 @@ func (s *STT) Transcribe(ctx context.Context, audio []byte, filename, lang strin
 		errs = append(errs, err.Error())
 	}
 	return Result{}, fmt.Errorf("%w: %s", ErrUnavailable, strings.Join(errs, "; "))
+}
+
+// toWAV — serverdagi Kotib xizmati (ffmpeg) orqali 16 kHz mono WAV. Xizmat yo'q bo'lsa — oddiy xato (asl fayl ishlatiladi).
+func (s *STT) toWAV(ctx context.Context, audio []byte) ([]byte, error) {
+	if s.kotibURL == "" {
+		return nil, errors.New("no converter")
+	}
+	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(cctx, http.MethodPost, s.kotibURL+"/convert", bytes.NewReader(audio))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/octet-stream")
+	resp, err := s.hc.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 12<<20))
+	switch {
+	case resp.StatusCode == http.StatusBadRequest:
+		return nil, fmt.Errorf("%w: %.200s", ErrBadAudio, data)
+	case resp.StatusCode != http.StatusOK:
+		return nil, fmt.Errorf("convert %d", resp.StatusCode)
+	}
+	return data, nil
 }
 
 func (s *STT) viaKotib(ctx context.Context, audio []byte) (Result, error) {
