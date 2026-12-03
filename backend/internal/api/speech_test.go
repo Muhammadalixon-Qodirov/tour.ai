@@ -60,11 +60,17 @@ func TestSpeechSTT(t *testing.T) {
 	}))
 	defer local.Close()
 	var groqCalls int
+	groqUp := true
 	groq := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		groqCalls++
+		if !groqUp {
+			w.WriteHeader(503)
+			return
+		}
 		r.ParseMultipartForm(1 << 20)
 		if r.FormValue("language") == "uz" {
-			t.Error("o'zbekcha uchun Whisper chaqirilmasligi kerak")
+			w.Write([]byte(`{"text":"Регистонга қандай бораман?"}`))
+			return
 		}
 		w.Write([]byte(`{"text":"Как добраться до Регистана?"}`))
 	}))
@@ -79,17 +85,24 @@ func TestSpeechSTT(t *testing.T) {
 	if code != 200 || out["engine"] != "kotib-gpu" || out["text"] != "Registonga qanday boraman?" || out["lang"] != "uz" {
 		t.Fatalf("GPU kotib: %d %v", code, out)
 	}
-	// GPU o'chiq — serverdagi Kotib (kirill bo'lsa lotinga)
+	// GPU o'chiq — tez zaxira Whisper (kirill natija lotinga)
 	relayUp = false
+	code, out = sttPost(t, c.token, audio, "uz")
+	if code != 200 || out["engine"] != "whisper" || out["text"] != "Registonga qanday boraman?" {
+		t.Fatalf("whisper zaxira: %d %v", code, out)
+	}
+	// Whisper ham ishlamasa — serverdagi Kotib
+	groqUp = false
 	code, out = sttPost(t, c.token, audio, "uz")
 	if code != 200 || out["engine"] != "kotib-local" || out["text"] != "Registonga qanday boraman?" {
 		t.Fatalf("serverdagi kotib: %d %v", code, out)
 	}
-	// ikkala Kotib ham ishlamasa — 503 (Whisper ga o'tmaydi)
+	// hammasi ishlamasa — 503
 	localUp = false
 	if code, out := sttPost(t, c.token, audio, "uz"); code != 503 {
-		t.Fatalf("kotibsiz: %d %v", code, out)
+		t.Fatalf("dvigatelsiz: %d %v", code, out)
 	}
+	groqUp = true
 	// ruscha — Whisper
 	code, out = sttPost(t, c.token, audio, "ru")
 	if code != 200 || out["engine"] != "whisper" || out["text"] != "Как добраться до Регистана?" {
@@ -101,7 +114,7 @@ func TestSpeechSTT(t *testing.T) {
 	if code, _ := sttPost(t, c.token, audio, "de"); code != 400 {
 		t.Fatalf("til: %d", code)
 	}
-	if groqCalls != 1 {
-		t.Fatalf("groq chaqiruvlari: %d (faqat ruscha bitta)", groqCalls)
+	if groqCalls != 4 { // uz: whisper, whisper(o'chiq), whisper(o'chiq); ru: 1
+		t.Fatalf("groq chaqiruvlari: %d", groqCalls)
 	}
 }

@@ -1,8 +1,9 @@
 // Package speech — ovozni matnga aylantirish (STT).
 //
-// O'zbekcha — faqat Kotib modeli (o'zbekcha uchun eng aniq, WER ~13 %, tinish belgilari bilan):
+// O'zbekcha — avval Kotib modeli (o'zbekcha uchun eng aniq, WER ~13 %, tinish belgilari bilan):
 //  1. GPU Kotib (stt-relay orqali, unix-socket; GPU kompyuter yoqiq bo'lsa, eng tez);
-//  2. serverning o'zidagi Kotib (stt-kotib xizmati, CPU).
+//  2. Groq Whisper — tez zaxira (GPU o'chiq bo'lsa; aniqligi pastroq, lekin 1-2 s);
+//  3. serverning o'zidagi Kotib (stt-kotib xizmati, CPU) — 4 s audioga ~30 s, oxirgi chora.
 //
 // Ruscha va inglizcha — Groq Whisper (Kotib faqat o'zbekcha). Kirill o'zbekcha natija lotinga o'giriladi.
 package speech
@@ -81,7 +82,8 @@ var ErrUnavailable = errors.New("stt unavailable")
 // ErrBadAudio — audio o'qilmadi yoki juda qisqa.
 var ErrBadAudio = errors.New("bad audio")
 
-// Transcribe — lang: uz | ru | en. O'zbekcha faqat Kotib (Whisper ishlatilmaydi).
+// Transcribe — lang: uz | ru | en. O'zbekcha: GPU Kotib (eng aniq) → Groq Whisper (tez zaxira: GPU kompyuter
+// o'chiq bo'lsa serverdagi CPU Kotib 4 s audioni ~30 s o'qiydi va ilova kutolmaydi) → serverdagi CPU Kotib.
 func (s *STT) Transcribe(ctx context.Context, audio []byte, filename, lang string) (Result, error) {
 	var errs []string
 	if lang == "uz" {
@@ -98,7 +100,19 @@ func (s *STT) Transcribe(ctx context.Context, audio []byte, filename, lang strin
 				errs = append(errs, err.Error())
 			}
 		}
-		if s.kotibURL != "" { // serverdagi Kotib (CPU)
+		if len(s.groqKeys) > 0 { // Whisper — tez zaxira (1-2 s); kirill natija Clean da lotinga o'tadi
+			text, err := s.viaGroq(ctx, audio, filename, lang)
+			if err == nil && strings.TrimSpace(text) != "" {
+				return Result{Text: Clean(text, lang), Lang: lang, Engine: "whisper"}, nil
+			}
+			if errors.Is(err, ErrBadAudio) {
+				return Result{}, err
+			}
+			if err != nil {
+				errs = append(errs, err.Error())
+			}
+		}
+		if s.kotibURL != "" { // serverdagi Kotib (CPU) — sekin, oxirgi chora
 			r, err := s.viaKotib(ctx, audio)
 			if err == nil {
 				r.Lang, r.Text = lang, Clean(r.Text, lang)
