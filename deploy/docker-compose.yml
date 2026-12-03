@@ -48,6 +48,8 @@ services:
       MARKET_FETCH_URL: ${MARKET_FETCH_URL:-}
       # Uzum anonim Bearer token (brauzer DevTools dan; ~12 soatda eskiradi). Bo'sh — Uzum o'chiq.
       UZUM_BEARER: ${UZUM_BEARER:-}
+      # Bookmarklet tokenni yuborish uchun maxfiy kalit (.env da). Bo'sh — /integrations/uzum/refresh o'chiq.
+      UZUM_REFRESH_KEY: ${UZUM_REFRESH_KEY:-}
       STT_RELAY_SOCKET: ${STT_RELAY_SOCKET:-}
       STT_KOTIB_URL: ${STT_KOTIB_URL:-}
       AI_MODEL: ${AI_MODEL:-}

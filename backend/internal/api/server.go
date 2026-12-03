@@ -245,6 +245,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /api/v1/internal/clean/results", s.requireCleaner(s.cleanResults))
 	adm("GET /api/v1/admin/integrations/uzum", s.adminUzumStatus)
 	adm("POST /api/v1/admin/integrations/uzum", s.adminSetUzumToken)
+	// Bookmarklet: uzum.uz sahifasidan tokenni maxfiy kalit bilan yuboradi (admin kirishsiz). Oddiy so'rov
+	// (text/plain) — CORS preflight bo'lmaydi; handler javobga uzum.uz origin'ini o'zi qo'yadi.
+	mux.Handle("POST /api/v1/integrations/uzum/refresh", s.rateIP("uzum-refresh", 30, http.HandlerFunc(s.uzumRefresh)))
 	adm("GET /api/v1/admin/discoveries", s.adminListDiscoveries)
 	adm("POST /api/v1/admin/discoveries/{id}/approve", s.adminApproveDiscovery)
 	adm("POST /api/v1/admin/discoveries/{id}/reject", s.adminRejectDiscovery)

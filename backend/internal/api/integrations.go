@@ -1,6 +1,7 @@
 package api
 
 import (
+	"crypto/subtle"
 	"log/slog"
 	"net/http"
 	"os"
@@ -89,6 +90,48 @@ func (s *Server) adminSetUzumToken(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) adminUzumStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.uzumStatus())
+}
+
+// uzumRefresh — brauzerdagi bookmarklet uzum.uz sahifasidan tokenni olib shu yerga yuboradi (admin kirishsiz,
+// maxfiy kalit bilan). Oddiy so'rov (text/plain) — CORS preflight bo'lmaydi; javobni o'qishi uchun uzum.uz
+// origin'iga ruxsat beramiz. Kalit UZUM_REFRESH_KEY env da; bo'sh bo'lsa endpoint o'chiq.
+func (s *Server) uzumRefresh(w http.ResponseWriter, r *http.Request) {
+	if origin := r.Header.Get("Origin"); origin == "https://uzum.uz" || strings.HasSuffix(origin, ".uzum.uz") {
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Add("Vary", "Origin")
+	}
+	if r.Method == http.MethodOptions {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if s.cfg.UzumRefreshKey == "" {
+		writeError(w, r, http.StatusNotFound, "not_found", false)
+		return
+	}
+	var req struct {
+		Key    string `json:"key"`
+		Bearer string `json:"bearer"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(req.Key), []byte(s.cfg.UzumRefreshKey)) != 1 {
+		writeError(w, r, http.StatusUnauthorized, "bad_key", false)
+		return
+	}
+	tok := strings.TrimSpace(req.Bearer)
+	if n := len(strings.TrimPrefix(tok, "Bearer ")); n < 40 || n > 4000 {
+		writeValidation(w, r, fieldErrors{"bearer": "Uzum token topilmadi"})
+		return
+	}
+	pricing.SetUzum(tok, "", "")
+	if !pricing.UzumReady() {
+		writeValidation(w, r, fieldErrors{"bearer": "token muddati o'tgan"})
+		return
+	}
+	s.saveUzumToken(tok)
+	slog.Info("Uzum tokeni bookmarklet orqali yangilandi", "muddati", pricing.UzumExpiry().Format(time.RFC3339))
 	writeJSON(w, http.StatusOK, s.uzumStatus())
 }
 

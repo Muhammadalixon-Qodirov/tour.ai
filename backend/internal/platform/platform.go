@@ -36,6 +36,7 @@ type Config struct {
 	STTKotibURL     string // serverdagi Kotib STT (stt-kotib), masalan http://stt-kotib:8000
 	STTRelaySocket  string // stt-relay unix-socket (serverdagi o'zbekcha Kotib STT); bo'sh — faqat Groq Whisper
 	UzumBearer      string // Uzum anonim Bearer token (eskiradi; bo'sh — Uzum o'chiq)
+	UzumRefreshKey  string // bookmarklet tokenni yuborish uchun maxfiy kalit (bo'sh — /integrations/uzum/refresh o'chiq)
 	MarketFetchURL  string // market-fetch yordamchisi (curl, brauzer izi); bo'sh bo'lsa MarketProxy
 	MarketProxy     string // market qidiruvi uchun HTTP proksi (O'zbekistondagi server); bo'sh — to'g'ridan-to'g'ri
 	BotKey          string // Telegram crowdsourcing boti kaliti (bo'sh — /internal/suggest o'chiq)
@@ -79,6 +80,7 @@ func LoadConfig() (Config, error) {
 		MarketProxy:     os.Getenv("MARKET_PROXY"),
 		MarketFetchURL:  os.Getenv("MARKET_FETCH_URL"),
 		UzumBearer:      os.Getenv("UZUM_BEARER"),
+		UzumRefreshKey:  os.Getenv("UZUM_REFRESH_KEY"),
 		STTRelaySocket:  os.Getenv("STT_RELAY_SOCKET"),
 		STTKotibURL:     os.Getenv("STT_KOTIB_URL"),
 		AIModel:         os.Getenv("AI_MODEL"),
