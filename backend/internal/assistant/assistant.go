@@ -317,6 +317,7 @@ func (t *Tools) run(ctx context.Context, name string, raw string) (string, bool)
 	}
 	var res any
 	var err error
+	t.calls = append(t.calls, name)
 	dec := func(v any) error { // qat'iy: noto'g'ri yoki kesilgan JSON — xato natija, model qayta urinadi
 		d := json.NewDecoder(strings.NewReader(raw))
 		d.DisallowUnknownFields()

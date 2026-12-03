@@ -47,6 +47,9 @@ type Tools struct {
 	order   []string
 	preload map[string]bool // marshrutdan oldindan qo'shilgan joylar: faqat javobda tilga olinsa kartochka
 	sources []Source
+	calls   []string // chaqirilgan asboblar (asos kartochkasi uchun)
+	filters []string // qidiruv shartlari (asos)
+	wx      *wxNote  // ko'rilgan ob-havo (asos)
 }
 
 func NewTools(st *store.Store, lang string, now func() time.Time) *Tools {

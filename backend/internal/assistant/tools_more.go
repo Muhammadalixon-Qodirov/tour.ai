@@ -389,6 +389,7 @@ func (t *Tools) GetWeather(ctx context.Context, in GetWeatherInput) (any, error)
 		return map[string]string{"error": "weather unavailable"}, nil
 	}
 	t.addSource(Source{Title: "Open-Meteo", URL: "https://open-meteo.com"}, "")
+	t.wx = &wxNote{MaxC: f.MaxTempC, PrecipMM: f.PrecipMM, Prob: f.PrecipProb}
 	return map[string]any{"city": city, "date": date.Format(time.DateOnly), "max_temp_c": f.MaxTempC, "precip_mm": f.PrecipMM,
 		"precip_probability_pct": f.PrecipProb, "uncomfortable": f.Reason(), "advice": weatherAdvice(f.MaxTempC, f.PrecipMM, f.PrecipProb),
 		"source": "Open-Meteo forecast"}, nil

@@ -25,6 +25,7 @@ import (
 // POST /guide/chat — AI yordamchi. Javob SSE oqimi (Accept: text/event-stream) yoki ?stream=false bo'lsa bitta JSON:
 //
 //	event: delta   data: {"text":"..."}
+//	event: basis   data: {"items":[{kind,text}...]}   — nimaga tayanib javob berildi (vaqt, ob-havo, shartlar)
 //	event: places  data: {"places":[PlaceSummary...]}   — javobda tilga olingan joylar (ilova kartochka qilib ko'rsatadi)
 //	event: done    data: {"conversationId","messageId","mode":"ai|fallback"}
 //
@@ -259,6 +260,13 @@ func (s *Server) guideChat(w http.ResponseWriter, r *http.Request) {
 	if cards == nil {
 		cards = []placeSummaryDTO{}
 	}
+	// asos: nimaga tayanib javob berildi (vaqt, ob-havo, shartlar) — ilova javob ustida kartochka qiladi
+	cityName := ""
+	if c, err := s.store.City(ctx, req.CityID, i18n.Chain(replyLang)); err == nil && req.CityID != "" {
+		cityName = c.Name
+	}
+	basis := tools.Basis(replyLang, cityName)
+	emit("basis", map[string]any{"items": basis})
 	emit("places", map[string]any{"places": cards})
 	// manbalar: tilga olingan joylar tarixi, narxlar, yo'llar, ob-havo (bo'lsa)
 	sources := tools.SourcesFor(func(id string) bool { return slices.Contains(ids, id) })
@@ -278,6 +286,7 @@ func (s *Server) guideChat(w http.ResponseWriter, r *http.Request) {
 	done["text"] = answer
 	done["places"] = cards
 	done["sources"] = sources
+	done["basis"] = basis
 	writeJSON(w, http.StatusOK, done)
 }
 
