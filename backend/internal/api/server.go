@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"os"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -77,7 +76,7 @@ func NewServer(cfg platform.Config, st *store.Store) *Server {
 	s.signer = auth.NewSigner(cfg.TokenSecret, func() time.Time { return s.now() })
 	s.lens = pricing.NewGroq(cfg.GroqKey, cfg.LensVisionModel)
 	s.markets = pricing.NewSearcher(cfg.MarketProxy, cfg.MarketFetchURL)
-	pricing.SetUzum(cfg.UzumBearer, os.Getenv("UZUM_CLIENT_NAME"), os.Getenv("UZUM_CLIENT_VERSION"))
+	s.loadUzumToken(cfg.UzumBearer) // diskdagi (admin yangilagan) yoki env tokeni — qaysisi yangiroq
 	s.stt = speech.New(cfg.STTRelaySocket, cfg.STTKotibURL, cfg.GroqKey)
 	s.live = livefill.New(cfg.GooglePlacesKey)
 	if s.live != nil {

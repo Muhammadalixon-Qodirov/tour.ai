@@ -2,27 +2,32 @@ package pricing
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Uzum — eng katta market. Ochiq API yo'q: web ilova GraphQL (graphql.uzum.uz, makeSearch) ni anonim Bearer token
-// bilan chaqiradi. Token ~12 soatda eskiradi, shuning uchun sozlamadan (UZUM_BEARER) olinadi; bo'sh bo'lsa Uzum
-// o'tkazib yuboriladi. So'rov market-fetch yordamchisi orqali (brauzer TLS izi + O'zbekiston IP).
+// bilan chaqiradi. Token ~12 soatda eskiradi, shuning uchun sozlamadan (UZUM_BEARER) yoki admin orqali olinadi;
+// bo'sh yoki muddati o'tgan bo'lsa Uzum o'tkazib yuboriladi. So'rov market-fetch yordamchisi orqali (brauzer TLS izi).
 
 var uzumCfg = struct {
 	mu                            sync.RWMutex
 	bearer, clientName, clientVer string
+	expiry                        time.Time // JWT exp (0 — noma'lum)
 }{clientName: "web-customers", clientVer: "1.63.2"}
 
-// SetUzum — anonim Bearer token va Apollo client ma'lumotini o'rnatadi (startupda, env dan).
+// SetUzum — anonim Bearer token va Apollo client ma'lumotini o'rnatadi (startupda env dan yoki admin orqali).
 func SetUzum(bearer, clientName, clientVer string) {
 	uzumCfg.mu.Lock()
 	defer uzumCfg.mu.Unlock()
 	uzumCfg.bearer = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(bearer), "Bearer "))
+	uzumCfg.expiry = uzumTokenExpiry(uzumCfg.bearer)
 	if clientName != "" {
 		uzumCfg.clientName = clientName
 	}
@@ -31,11 +36,47 @@ func SetUzum(bearer, clientName, clientVer string) {
 	}
 }
 
-// UzumReady — token o'rnatilganmi (admin/diagnostika uchun).
+// UzumTokenExpiry — tokenning amal qilish muddati (JWT exp). Noma'lum bo'lsa nol vaqt.
+func UzumTokenExpiry(bearer string) time.Time {
+	return uzumTokenExpiry(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(bearer), "Bearer ")))
+}
+
+// uzumTokenExpiry — JWT payload'idagi exp (Unix soniya). Buzuq/yo'q bo'lsa nol vaqt.
+func uzumTokenExpiry(tok string) time.Time {
+	parts := strings.Split(tok, ".")
+	if len(parts) < 2 {
+		return time.Time{}
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return time.Time{}
+	}
+	var p struct {
+		Exp int64 `json:"exp"`
+	}
+	if json.Unmarshal(raw, &p) != nil || p.Exp == 0 {
+		return time.Time{}
+	}
+	return time.Unix(p.Exp, 0)
+}
+
+// UzumExpiry — joriy tokenning amal qilish muddati (0 — token yo'q yoki exp noma'lum).
+func UzumExpiry() time.Time {
+	uzumCfg.mu.RLock()
+	defer uzumCfg.mu.RUnlock()
+	return uzumCfg.expiry
+}
+
+// UzumReady — token bor va muddati o'tmaganmi (admin/diagnostika uchun).
 func UzumReady() bool {
 	uzumCfg.mu.RLock()
 	defer uzumCfg.mu.RUnlock()
-	return uzumCfg.bearer != ""
+	return uzumCfg.bearer != "" && !uzumExpired()
+}
+
+// uzumExpired — lock ushlab turilgan holda chaqiriladi.
+func uzumExpired() bool {
+	return !uzumCfg.expiry.IsZero() && time.Now().After(uzumCfg.expiry)
 }
 
 const uzumQuery = `query getMakeSearch($queryInput: MakeSearchQueryInput!) {
@@ -63,10 +104,11 @@ func uzumMarket() Market {
 		},
 		Fetch: func(ctx context.Context, c *Client, q string) ([]Listing, error) {
 			uzumCfg.mu.RLock()
-			bearer, name, ver := uzumCfg.bearer, uzumCfg.clientName, uzumCfg.clientVer
+			bearer, name, ver, expired := uzumCfg.bearer, uzumCfg.clientName, uzumCfg.clientVer, uzumExpired()
 			uzumCfg.mu.RUnlock()
-			if bearer == "" {
-				return nil, nil // token yo'q — Uzum o'tkazib yuboriladi
+			if bearer == "" || expired {
+				uzumWarnOnce(expired) // token yo'q yoki muddati o'tgan — Uzum o'tkazib yuboriladi (behuda so'rov yo'q)
+				return nil, nil
 			}
 			body, _ := json.Marshal(map[string]any{
 				"operationName": "getMakeSearch",
@@ -126,6 +168,29 @@ func uzumMarket() Market {
 			return out, nil
 		},
 	}
+}
+
+// uzumWarnOnce — token eskirganda (yoki yo'qligida) logga bir marta yozadi; token yangilanganda qayta ogohlantiradi.
+var uzumWarned struct {
+	mu   sync.Mutex
+	when time.Time // oxirgi ogohlantirilgan token muddati (takrorlanmasin)
+}
+
+func uzumWarnOnce(expired bool) {
+	if !expired {
+		return
+	}
+	uzumCfg.mu.RLock()
+	exp := uzumCfg.expiry
+	uzumCfg.mu.RUnlock()
+	uzumWarned.mu.Lock()
+	defer uzumWarned.mu.Unlock()
+	if uzumWarned.when.Equal(exp) {
+		return
+	}
+	uzumWarned.when = exp
+	slog.Warn("Uzum tokeni eskirgan — narx solishtirishda Uzum ko'rsatilmaydi; admin orqali yangilang",
+		"muddati", exp.Format(time.RFC3339))
 }
 
 // idStr — JSON raqamini (float64) butun son satriga; satr bo'lsa o'zicha.
