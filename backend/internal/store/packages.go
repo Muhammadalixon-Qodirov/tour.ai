@@ -154,6 +154,31 @@ func (s *Store) RemovePackagePlace(ctx context.Context, id uuid.UUID, userID, pl
 	return nil
 }
 
+// ReorderPackagePlaces — paket joylarining yangi tartibi (placeIDs ketma-ketligi bo'yicha position).
+// Ro'yxatda yo'q joylar oxirida o'z tartibida qoladi; paketda yo'q id'lar e'tiborsiz.
+func (s *Store) ReorderPackagePlaces(ctx context.Context, id uuid.UUID, userID string, placeIDs []string) error {
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		var ok bool
+		if err := tx.QueryRow(ctx, `SELECT true FROM packages WHERE id = $1 AND user_id = $2`, id, userID).Scan(&ok); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotOwner
+			}
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE package_places pp SET position = o.ord - 1
+			FROM unnest($2::text[]) WITH ORDINALITY AS o(place_id, ord)
+			WHERE pp.package_id = $1 AND pp.place_id = o.place_id`, id, placeIDs); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE package_places SET position = $3 + position
+			WHERE package_id = $1 AND NOT (place_id = ANY($2::text[]))`, id, placeIDs, len(placeIDs)); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE packages SET updated_at = now() WHERE id = $1`, id)
+		return err
+	})
+}
+
 // CopyPackage — ommaviy yoki o'z paketini yangi paketga ko'chiradi (menga). Asl paket copies oshiriladi.
 func (s *Store) CopyPackage(ctx context.Context, srcID uuid.UUID, userID string) (uuid.UUID, error) {
 	newID := uuid.Must(uuid.NewV7())

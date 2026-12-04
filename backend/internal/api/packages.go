@@ -197,6 +197,34 @@ func (s *Server) deletePackage(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// reorderPackagePlaces — PUT /packages/{id}/order {placeIds: [...]}: joylar ketma-ketligi (qo'lda yoki optimal marshrut).
+func (s *Server) reorderPackagePlaces(w http.ResponseWriter, r *http.Request) {
+	id, ok := packageID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		PlaceIDs []string `json:"placeIds"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if len(req.PlaceIDs) == 0 || len(req.PlaceIDs) > 200 {
+		writeValidation(w, r, fieldErrors{"placeIds": "1..200 items"})
+		return
+	}
+	err := s.store.ReorderPackagePlaces(r.Context(), id, userOf(r), req.PlaceIDs)
+	if errors.Is(err, store.ErrNotOwner) {
+		writeError(w, r, http.StatusNotFound, "package_not_found", false)
+		return
+	}
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	s.respondPackage(w, r, http.StatusOK, id)
+}
+
 func (s *Server) addPackagePlace(w http.ResponseWriter, r *http.Request) {
 	id, ok := packageID(w, r)
 	if !ok {

@@ -30,6 +30,22 @@ func TestPackages(t *testing.T) {
 		t.Fatalf("joy qo'shilmadi: %+v", pkg)
 	}
 
+	// Tartib: ikkinchi joy qo'shib, teskari tartibga qo'yamiz.
+	if code := c.do("POST", "/api/v1/packages/"+pkg.ID+"/places", map[string]any{"placeId": "gur-emir"}, &pkg); code != 200 || pkg.PlaceCount != 2 {
+		t.Fatalf("add 2nd place: %d count=%d", code, pkg.PlaceCount)
+	}
+	first := pkg.Places[0]["id"]
+	second := pkg.Places[1]["id"]
+	if code := c.do("PUT", "/api/v1/packages/"+pkg.ID+"/order", map[string]any{"placeIds": []any{second, first}}, &pkg); code != 200 {
+		t.Fatalf("reorder: %d", code)
+	}
+	if pkg.Places[0]["id"] != second || pkg.Places[1]["id"] != first {
+		t.Fatalf("tartib o'zgarmadi: %v %v", pkg.Places[0]["id"], pkg.Places[1]["id"])
+	}
+	if code := newClient(t, "pkg-device-0003").do("PUT", "/api/v1/packages/"+pkg.ID+"/order", map[string]any{"placeIds": []any{first}}, nil); code != 404 {
+		t.Fatalf("begona tartiblay olmasligi kerak: %d", code)
+	}
+
 	// Ro'yxat.
 	var mine []map[string]any
 	if code := c.do("GET", "/api/v1/packages", nil, &mine); code != 200 || len(mine) == 0 {
@@ -66,7 +82,7 @@ func TestPackages(t *testing.T) {
 	if code := c2.do("POST", "/api/v1/packages/"+pkg.ID+"/copy", nil, &copied); code != 201 {
 		t.Fatalf("copy: %d", code)
 	}
-	if !copied.IsMine || copied.ID == pkg.ID || copied.PlaceCount != 1 {
+	if !copied.IsMine || copied.ID == pkg.ID || copied.PlaceCount != 2 {
 		t.Fatalf("ko'chirish noto'g'ri: %+v", copied)
 	}
 

@@ -193,6 +193,7 @@ func (s *Server) Handler() http.Handler {
 	user("DELETE /api/v1/packages/{id}", s.deletePackage)
 	user("POST /api/v1/packages/{id}/places", s.addPackagePlace)
 	user("DELETE /api/v1/packages/{id}/places/{placeId}", s.removePackagePlace)
+	user("PUT /api/v1/packages/{id}/order", s.reorderPackagePlaces)
 	mux.Handle("POST /api/v1/packages/{id}/copy", s.requireUser(s.rate("general", 120, http.HandlerFunc(s.copyPackage))))
 	mux.Handle("POST /api/v1/packages/{id}/trip", s.requireUser(s.rate("trips", 6, http.HandlerFunc(s.packageTrip))))
 
