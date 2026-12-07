@@ -23,6 +23,7 @@ type Package struct {
 	Copies     int
 	CreatedAt  time.Time
 	PlaceIDs   []string // tartiblangan (position)
+	Hidden     bool     // moderatsiya yashirgan (faqat Package() to'ldiradi)
 }
 
 func (s *Store) CreatePackage(ctx context.Context, userID, name string, cityID *string) (uuid.UUID, error) {
@@ -58,7 +59,8 @@ func (s *Store) PublicPackages(ctx context.Context, cityID, exceptUser string, l
 	rows, err := s.DB.Query(ctx, `SELECT p.id, p.user_id, p.name, p.city_id, p.is_public, p.copied_from, p.copies, p.created_at,
 		  COALESCE(array_agg(pp.place_id ORDER BY pp.position, pp.added_at) FILTER (WHERE pp.place_id IS NOT NULL), '{}')
 		FROM packages p LEFT JOIN package_places pp ON pp.package_id = p.id
-		WHERE p.is_public AND p.user_id <> $1`+cityCond+`
+		WHERE p.is_public AND p.hidden_at IS NULL AND p.user_id <> $1
+		  AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = $1 AND b.blocked_id = p.user_id)`+cityCond+`
 		GROUP BY p.id HAVING count(pp.place_id) > 0
 		ORDER BY p.copies DESC, p.created_at DESC LIMIT $2`, args...)
 	if err != nil {
@@ -84,10 +86,11 @@ func scanPackages(rows pgx.Rows) ([]Package, error) {
 func (s *Store) Package(ctx context.Context, id uuid.UUID) (Package, error) {
 	var p Package
 	err := s.DB.QueryRow(ctx, `SELECT p.id, p.user_id, p.name, p.city_id, p.is_public, p.copied_from, p.copies, p.created_at,
-		  COALESCE(array_agg(pp.place_id ORDER BY pp.position, pp.added_at) FILTER (WHERE pp.place_id IS NOT NULL), '{}')
+		  COALESCE(array_agg(pp.place_id ORDER BY pp.position, pp.added_at) FILTER (WHERE pp.place_id IS NOT NULL), '{}'),
+		  p.hidden_at IS NOT NULL
 		FROM packages p LEFT JOIN package_places pp ON pp.package_id = p.id
 		WHERE p.id = $1 GROUP BY p.id`, id).
-		Scan(&p.ID, &p.UserID, &p.Name, &p.CityID, &p.IsPublic, &p.CopiedFrom, &p.Copies, &p.CreatedAt, &p.PlaceIDs)
+		Scan(&p.ID, &p.UserID, &p.Name, &p.CityID, &p.IsPublic, &p.CopiedFrom, &p.Copies, &p.CreatedAt, &p.PlaceIDs, &p.Hidden)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Package{}, ErrNotFound
 	}
@@ -187,14 +190,16 @@ func (s *Store) CopyPackage(ctx context.Context, srcID uuid.UUID, userID string)
 		var cityID *string
 		var isPublic bool
 		var owner string
-		err := tx.QueryRow(ctx, `SELECT name, city_id, is_public, user_id FROM packages WHERE id = $1`, srcID).Scan(&name, &cityID, &isPublic, &owner)
+		var hidden bool
+		err := tx.QueryRow(ctx, `SELECT name, city_id, is_public, user_id, hidden_at IS NOT NULL FROM packages WHERE id = $1`, srcID).
+			Scan(&name, &cityID, &isPublic, &owner, &hidden)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		if !isPublic && owner != userID {
+		if (!isPublic || hidden) && owner != userID {
 			return ErrNotOwner // boshqaning yopiq paketini ko'chirib bo'lmaydi
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO packages (id, user_id, name, city_id, copied_from) VALUES ($1, $2, $3, $4, $5)`,

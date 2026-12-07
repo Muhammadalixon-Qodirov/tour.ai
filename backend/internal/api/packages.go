@@ -93,7 +93,7 @@ func (s *Server) respondPackage(w http.ResponseWriter, r *http.Request, status i
 		return
 	}
 	// Faqat egasi yoki ommaviy ko'ra oladi.
-	if p.UserID != userOf(r) && !p.IsPublic {
+	if p.UserID != userOf(r) && (!p.IsPublic || p.Hidden) {
 		writeError(w, r, http.StatusNotFound, "package_not_found", false)
 		return
 	}
@@ -307,7 +307,7 @@ func (s *Server) packageTrip(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err)
 		return
 	}
-	if pkg.UserID != userOf(r) && !pkg.IsPublic {
+	if pkg.UserID != userOf(r) && (!pkg.IsPublic || pkg.Hidden) {
 		writeError(w, r, http.StatusNotFound, "package_not_found", false)
 		return
 	}

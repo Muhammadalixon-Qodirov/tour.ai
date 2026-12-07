@@ -240,6 +240,56 @@ func (s *Server) googleLogin(w http.ResponseWriter, r *http.Request) {
 	s.issueSession(w, r, u, req.DeviceID, isNew)
 }
 
+// appleLogin — Sign in with Apple (iOS). Foydalanuvchi Apple "sub" bo'yicha topiladi.
+func (s *Server) appleLogin(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		IdentityToken     string `json:"identityToken"`
+		AuthorizationCode string `json:"authorizationCode"`
+		Nonce             string `json:"nonce"`
+		Name              string `json:"name"`
+		DeviceID          string `json:"deviceId"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.IdentityToken == "" || len(req.IdentityToken) > 8192 {
+		writeValidation(w, r, fieldErrors{"identityToken": "required"})
+		return
+	}
+	if len(req.AuthorizationCode) > 1024 || len(req.Nonce) > 256 || len(req.Name) > 200 {
+		writeValidation(w, r, fieldErrors{"identityToken": "too_long"})
+		return
+	}
+	a, err := s.apple.Verify(r.Context(), req.IdentityToken, req.Nonce)
+	if errors.Is(err, auth.ErrAppleNotConfigured) {
+		writeError(w, r, http.StatusServiceUnavailable, "apple_unavailable", false)
+		return
+	}
+	if err != nil {
+		slog.Info("apple token rad etildi", "err", err)
+		writeError(w, r, http.StatusUnauthorized, "apple_token_invalid", false)
+		return
+	}
+	id := store.Identity{AppleSub: &a.Sub, Name: strings.TrimSpace(req.Name)}
+	if a.EmailVerified && a.Email != "" {
+		id.Email = &a.Email
+	}
+	u, isNew, err := s.store.Login(r.Context(), id, s.anonFromBearer(r), req.DeviceID, langOf(r))
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	// Refresh token faqat hisob o'chirilganda Apple'da bekor qilish uchun kerak; kirishni to'xtatmaydi.
+	if req.AuthorizationCode != "" && s.appleTk != nil && s.appleTk.Configured() {
+		if rt, err := s.appleTk.Exchange(r.Context(), req.AuthorizationCode); err != nil {
+			slog.Warn("apple kod almashinmadi", "err", err)
+		} else if err := s.store.SetAppleRefreshToken(r.Context(), u.ID, rt); err != nil {
+			slog.Warn("apple refresh token saqlanmadi", "err", err)
+		}
+	}
+	s.issueSession(w, r, u, req.DeviceID, isNew)
+}
+
 // ---------- Refresh / logout / o'chirish ----------
 
 func (s *Server) refreshSession(w http.ResponseWriter, r *http.Request) {
@@ -307,6 +357,7 @@ func (s *Server) logoutAll(w http.ResponseWriter, r *http.Request) {
 
 // deleteMe — hisobni va unga tegishli barcha ma'lumotlarni o'chirish (App Store / Google Play talabi).
 func (s *Server) deleteMe(w http.ResponseWriter, r *http.Request) {
+	appleRT, _ := s.store.AppleRefreshToken(r.Context(), userOf(r))
 	files, err := s.store.DeleteUser(r.Context(), userOf(r))
 	if isNotFound(err) {
 		writeError(w, r, http.StatusUnauthorized, "unauthorized", false)
@@ -319,6 +370,12 @@ func (s *Server) deleteMe(w http.ResponseWriter, r *http.Request) {
 	for _, f := range files {
 		if err := s.media.Delete(f); err != nil {
 			slog.Warn("rasm o'chirilmadi", "file", f, "err", err)
+		}
+	}
+	// Apple 5.1.1(v): Apple bilan kirgan hisob o'chirilsa, Apple'dagi tokenni ham bekor qilamiz.
+	if appleRT != "" && s.appleTk != nil && s.appleTk.Configured() {
+		if err := s.appleTk.Revoke(r.Context(), appleRT); err != nil {
+			slog.Warn("apple token bekor qilinmadi", "err", err)
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)

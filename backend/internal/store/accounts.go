@@ -21,7 +21,7 @@ const MaxCodeAttempts = 5
 func NewUserID() string { return "u_" + uuid.Must(uuid.NewV7()).String() }
 
 // IsRegistered — Google yoki email orqali kirgan hisob.
-func (u User) IsRegistered() bool { return u.Email != nil || u.GoogleSub != nil }
+func (u User) IsRegistered() bool { return u.Email != nil || u.GoogleSub != nil || u.AppleSub != nil }
 
 // Parol qo'yilganmi (getUserWhere to'ldiradi).
 func (u User) PasswordSet() bool { return u.HasPassword }
@@ -162,6 +162,7 @@ func (s *Store) SetUserPassword(ctx context.Context, userID, hash string, at tim
 type Identity struct {
 	Email     *string
 	GoogleSub *string
+	AppleSub  *string
 	Name      string
 	AvatarURL string
 }
@@ -174,7 +175,12 @@ func (s *Store) Login(ctx context.Context, id Identity, anonID string, deviceID 
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		var existing string
 		var err error
-		if id.GoogleSub != nil {
+		if id.AppleSub != nil {
+			err = tx.QueryRow(ctx, `SELECT id FROM users WHERE apple_sub = $1`, *id.AppleSub).Scan(&existing)
+			if errors.Is(err, pgx.ErrNoRows) && id.Email != nil {
+				err = tx.QueryRow(ctx, `SELECT id FROM users WHERE lower(email) = lower($1)`, *id.Email).Scan(&existing)
+			}
+		} else if id.GoogleSub != nil {
 			err = tx.QueryRow(ctx, `SELECT id FROM users WHERE google_sub = $1`, *id.GoogleSub).Scan(&existing)
 			if errors.Is(err, pgx.ErrNoRows) && id.Email != nil {
 				// shu email bilan avval email-kod orqali kirgan hisob bo'lsa — Google ni unga ulaymiz
@@ -190,7 +196,7 @@ func (s *Store) Login(ctx context.Context, id Identity, anonID string, deviceID 
 		anonOK := false
 		if anonID != "" && anonID != existing {
 			var registered bool
-			e := tx.QueryRow(ctx, `SELECT email IS NOT NULL OR google_sub IS NOT NULL FROM users WHERE id = $1`, anonID).Scan(&registered)
+			e := tx.QueryRow(ctx, `SELECT email IS NOT NULL OR google_sub IS NOT NULL OR apple_sub IS NOT NULL FROM users WHERE id = $1`, anonID).Scan(&registered)
 			anonOK = e == nil && !registered
 		}
 
@@ -214,10 +220,11 @@ func (s *Store) Login(ctx context.Context, id Identity, anonID string, deviceID 
 		if _, err := tx.Exec(ctx, `UPDATE users SET
 			email = COALESCE(email, $2), email_verified = email_verified OR $2::text IS NOT NULL,
 			google_sub = COALESCE(google_sub, $3),
+			apple_sub = COALESCE(apple_sub, $6),
 			display_name = COALESCE(display_name, NULLIF($4, '')),
 			avatar_url = COALESCE(avatar_url, NULLIF($5, '')),
 			last_login_at = now() WHERE id = $1`,
-			userID, id.Email, id.GoogleSub, id.Name, id.AvatarURL); err != nil {
+			userID, id.Email, id.GoogleSub, id.Name, id.AvatarURL, id.AppleSub); err != nil {
 			return err
 		}
 		if deviceID != "" {
@@ -254,6 +261,10 @@ func mergeUsers(ctx context.Context, tx pgx.Tx, from, into string) error {
 		`INSERT INTO saved_places (user_id, place_id, created_at) SELECT $2, place_id, created_at FROM saved_places
 		   WHERE user_id = $1 ON CONFLICT DO NOTHING`,
 		`UPDATE groups SET owner_id = $2 WHERE owner_id = $1`,
+		`INSERT INTO user_blocks (user_id, blocked_id, created_at) SELECT $2, blocked_id, created_at FROM user_blocks
+		   WHERE user_id = $1 AND blocked_id <> $2 ON CONFLICT DO NOTHING`,
+		`INSERT INTO package_reports (package_id, user_id, reason, created_at) SELECT package_id, $2, reason, created_at FROM package_reports
+		   WHERE user_id = $1 ON CONFLICT DO NOTHING`,
 		`INSERT INTO group_members (group_id, user_id, role, budget, interests, pace, joined_at)
 		   SELECT group_id, $2, role, budget, interests, pace, joined_at FROM group_members WHERE user_id = $1
 		   ON CONFLICT (group_id, user_id) DO UPDATE SET role = CASE WHEN EXCLUDED.role = 'owner' THEN 'owner' ELSE group_members.role END`,
@@ -280,6 +291,26 @@ func mergeUsers(ctx context.Context, tx pgx.Tx, from, into string) error {
 	}
 	_, err := tx.Exec(ctx, `DELETE FROM users WHERE id = $1`, from)
 	return err
+}
+
+func (s *Store) UserByApple(ctx context.Context, sub string) (User, error) {
+	return s.userBy(ctx, "apple_sub = $1", sub)
+}
+
+// SetAppleRefreshToken — Apple refresh tokeni (hisob o'chirilganda Apple'da bekor qilish uchun).
+func (s *Store) SetAppleRefreshToken(ctx context.Context, userID, token string) error {
+	_, err := s.DB.Exec(ctx, `UPDATE users SET apple_refresh_token = $2 WHERE id = $1`, userID, token)
+	return err
+}
+
+// AppleRefreshToken — saqlangan Apple refresh tokeni ("" — yo'q).
+func (s *Store) AppleRefreshToken(ctx context.Context, userID string) (string, error) {
+	var t *string
+	err := s.DB.QueryRow(ctx, `SELECT apple_refresh_token FROM users WHERE id = $1`, userID).Scan(&t)
+	if errors.Is(err, pgx.ErrNoRows) || t == nil {
+		return "", nil
+	}
+	return *t, err
 }
 
 // DeleteUser — hisob va unga tegishli hamma narsa (CASCADE). Rasm fayllari nomlarini qaytaradi (diskdan o'chirish uchun).

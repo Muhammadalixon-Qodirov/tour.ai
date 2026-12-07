@@ -209,6 +209,7 @@ type Post struct {
 	// lenta uchun
 	Entry      *DiaryEntry
 	AuthorName *string
+	AuthorID   string // users.public_id: bloklash uchun ochiq identifikator
 	LikedByMe  bool
 }
 
@@ -253,8 +254,11 @@ func (s *Store) attachEntries(ctx context.Context, posts []Post) error {
 }
 
 func (s *Store) Feed(ctx context.Context, viewer, cityID string, limit, offset int) ([]Post, error) {
+	// Ko'ruvchi bloklagan mualliflarning postlari lentada chiqmaydi.
 	rows, err := s.DB.Query(ctx, `SELECT `+postCols+` FROM posts p WHERE p.status = 'visible' AND p.visibility = 'public'
-		AND ($1 = '' OR p.city_id = $1) ORDER BY p.created_at DESC, p.id LIMIT $2 OFFSET $3`, cityID, limit, offset)
+		AND ($1 = '' OR p.city_id = $1)
+		AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = $4 AND b.blocked_id = p.user_id)
+		ORDER BY p.created_at DESC, p.id LIMIT $2 OFFSET $3`, cityID, limit, offset, viewer)
 	if err != nil {
 		return nil, err
 	}
@@ -276,8 +280,8 @@ func (s *Store) Feed(ctx context.Context, viewer, cityID string, limit, offset i
 
 func (s *Store) enrich(ctx context.Context, viewer string, posts []Post) ([]Post, error) {
 	for i := range posts {
-		err := s.DB.QueryRow(ctx, `SELECT u.display_name, EXISTS (SELECT 1 FROM post_likes l WHERE l.post_id = $2 AND l.user_id = $1)
-			FROM users u WHERE u.id = $3`, viewer, posts[i].ID, posts[i].UserID).Scan(&posts[i].AuthorName, &posts[i].LikedByMe)
+		err := s.DB.QueryRow(ctx, `SELECT u.display_name, u.public_id::text, EXISTS (SELECT 1 FROM post_likes l WHERE l.post_id = $2 AND l.user_id = $1)
+			FROM users u WHERE u.id = $3`, viewer, posts[i].ID, posts[i].UserID).Scan(&posts[i].AuthorName, &posts[i].AuthorID, &posts[i].LikedByMe)
 		if err != nil {
 			return nil, err
 		}

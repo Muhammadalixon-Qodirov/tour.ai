@@ -147,6 +147,33 @@ type Source = { title: string; url?: string };   // RAG manbasi — gallyutsinat
 { "token": "...", "userId": "u_...", "expiresAt": "..." }
 ```
 
+### `POST /auth/apple` (2026-12-07, iOS)
+```json
+// so'rov
+{ "identityToken": "eyJ...", "authorizationCode": "c1a2...", "nonce": "raw-nonce", "name": "Dilnoza", "deviceId": "..." }
+// javob 200 authResp
+```
+- `identityToken` Apple kalitlari bilan tekshiriladi: `iss`, `aud = uz.yoldosh.app`, muddat, `nonce` (tokendagi nonce = sha256(yuborilgan nonce)).
+- Hisob Apple `sub` bo'yicha topiladi; Apple tasdiqlagan email bo'lsa, shu emaildagi mavjud hisobga ulanadi. `name` faqat yangi hisobga yoziladi.
+- Anonim bearer yuborilsa, anonim ma'lumotlar hisobga ko'chadi. `GET /me` dagi `authProviders` ga `"apple"` qo'shiladi.
+- Xatolar: `400 validation_failed` (identityToken), `401 apple_token_invalid`, `503 apple_unavailable`.
+- `DELETE /me`: Apple bilan kirgan hisob o'chirilsa backend Apple'dagi tokenni ham bekor qiladi (server Apple kaliti bilan sozlangan bo'lsa).
+
+### Bloklash va paketga shikoyat (2026-12-07, Apple 1.2)
+
+| Endpoint | So'rov | Javob | Xatolar |
+|---|---|---|---|
+| `GET /feed`, `GET /posts/{id}` | | postda yangi `authorId` (ochiq ID, ichki user id emas) | |
+| `POST /me/blocks` (bearer) | `{ authorId }` | `204` (takror ham `204`) | `400 validation_failed` (o'zini), `404 user_not_found` |
+| `DELETE /me/blocks/{authorId}` (bearer) | | `204` | `404 user_not_found` |
+| `GET /me/blocks` (bearer) | | `200 { items: [{ authorId, name, blockedAt }] }` | |
+| `POST /packages/{id}/report` (bearer) | `{ reason }` | `202` | `400 validation_failed` (sabab yoki o'z paketi), `404 package_not_found` |
+
+- Bloklangan muallifning postlari `GET /feed` da va ochiq paketlari `GET /packages/public` da shu foydalanuvchiga chiqmaydi. Anonim qurilma ham bloklay oladi; kirganda ro'yxat hisobga ko'chadi.
+- Shikoyat sabablari (post va paket uchun bir xil): `spam | offensive | false_info | privacy | other`. `inappropriate` ham qabul qilinadi (`offensive` deb yoziladi).
+- 3 ta turli foydalanuvchi shikoyat qilsa paket yashiriladi: ochiq ro'yxatda yo'q, begonaga `404`, ko'chirib bo'lmaydi; egasi ko'raveradi.
+- Admin: `GET /admin/packages?status=reported|hidden`, `POST /admin/packages/{id}/hide|restore`, `GET /admin/blocks` (eng ko'p bloklanganlar).
+
 ### `GET /me` · `PATCH /me`
 ```json
 {

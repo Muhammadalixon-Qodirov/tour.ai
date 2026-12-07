@@ -86,6 +86,9 @@ func (s *Server) meFor(r *http.Request, u store.User) (meDTO, error) {
 	if u.GoogleSub != nil {
 		d.AuthProviders = append(d.AuthProviders, "google")
 	}
+	if u.AppleSub != nil {
+		d.AuthProviders = append(d.AuthProviders, "apple")
+	}
 	if u.Email != nil && u.EmailVerified {
 		d.AuthProviders = append(d.AuthProviders, "email")
 	}

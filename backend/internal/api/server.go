@@ -44,6 +44,8 @@ type Server struct {
 	story   diary.Writer
 	mailer  mail.Sender
 	google  auth.GoogleVerifier
+	apple   auth.AppleVerifier
+	appleTk auth.AppleTokens
 	images  fs.FS // katalog rasmlari (/static/places/{file}); nil bo'lsa 404
 	cityImg fs.FS // shahar muqovalari (/static/cities/{file}); nil bo'lsa 404
 	now     func() time.Time
@@ -88,6 +90,12 @@ func NewServer(cfg platform.Config, st *store.Store) *Server {
 		slog.Info("AI yordamchi yoqildi", "model", s.ai.Name())
 	}
 	s.google = auth.NewGoogleJWKS(cfg.GoogleClientIDs)
+	s.apple = auth.NewAppleJWKS(cfg.AppleClientIDs)
+	appleTk, err := auth.NewAppleClient(cfg.AppleTeamID, cfg.AppleKeyID, firstOr(cfg.AppleClientIDs, ""), cfg.ApplePrivateKey)
+	if err != nil {
+		slog.Warn("Apple kaliti o'qilmadi: Apple tokenlarini bekor qilish o'chiq", "err", err)
+	}
+	s.appleTk = appleTk
 	switch {
 	case cfg.SMTPHost != "":
 		s.mailer = mail.SMTP{Host: cfg.SMTPHost, Port: cfg.SMTPPort, User: cfg.SMTPUser, Password: cfg.SMTPPassword, From: cfg.MailFrom}
@@ -117,6 +125,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /api/v1/auth/email/start", s.rateIP("email-start", 5, http.HandlerFunc(s.emailStart)))
 	mux.Handle("POST /api/v1/auth/email/verify", s.rateIP("email-verify", 10, http.HandlerFunc(s.emailVerify)))
 	mux.Handle("POST /api/v1/auth/google", s.rateIP("auth-google", 20, http.HandlerFunc(s.googleLogin)))
+	mux.Handle("POST /api/v1/auth/apple", s.rateIP("auth-apple", 20, http.HandlerFunc(s.appleLogin)))
 	mux.Handle("POST /api/v1/auth/refresh", s.rateIP("auth-refresh", 30, http.HandlerFunc(s.refreshSession)))
 	mux.Handle("POST /api/v1/auth/logout", s.rateIP("auth-refresh", 30, http.HandlerFunc(s.logout)))
 	user("POST /api/v1/auth/logout-all", s.logoutAll)
@@ -175,6 +184,9 @@ func (s *Server) Handler() http.Handler {
 	user("GET /api/v1/me/saved", s.listSaved)
 	user("PUT /api/v1/me/saved/{placeId}", s.setSaved(true))
 	user("DELETE /api/v1/me/saved/{placeId}", s.setSaved(false))
+	user("GET /api/v1/me/blocks", s.listBlocks)
+	user("POST /api/v1/me/blocks", s.blockUser)
+	user("DELETE /api/v1/me/blocks/{authorId}", s.unblockUser)
 	user("POST /api/v1/groups", s.createGroup)
 	user("GET /api/v1/groups", s.listGroups)
 	mux.Handle("POST /api/v1/groups/join", s.requireUser(s.rate("group-join", 10, http.HandlerFunc(s.joinGroup))))
@@ -194,6 +206,7 @@ func (s *Server) Handler() http.Handler {
 	user("POST /api/v1/packages/{id}/places", s.addPackagePlace)
 	user("DELETE /api/v1/packages/{id}/places/{placeId}", s.removePackagePlace)
 	user("PUT /api/v1/packages/{id}/order", s.reorderPackagePlaces)
+	mux.Handle("POST /api/v1/packages/{id}/report", s.requireUser(s.rate("report", 10, http.HandlerFunc(s.reportPackage))))
 	mux.Handle("POST /api/v1/packages/{id}/copy", s.requireUser(s.rate("general", 120, http.HandlerFunc(s.copyPackage))))
 	mux.Handle("POST /api/v1/packages/{id}/trip", s.requireUser(s.rate("trips", 6, http.HandlerFunc(s.packageTrip))))
 
@@ -260,6 +273,10 @@ func (s *Server) Handler() http.Handler {
 	adm("DELETE /api/v1/admin/services/{id}", s.adminDeleteService)
 	adm("POST /api/v1/admin/posts/{id}/hide", s.adminPostStatus("hidden"))
 	adm("POST /api/v1/admin/posts/{id}/restore", s.adminPostStatus("visible"))
+	adm("GET /api/v1/admin/packages", s.adminPackages)
+	adm("POST /api/v1/admin/packages/{id}/hide", s.adminPackageHidden(true))
+	adm("POST /api/v1/admin/packages/{id}/restore", s.adminPackageHidden(false))
+	adm("GET /api/v1/admin/blocks", s.adminBlocks)
 
 	// daromad funksiyalari (docs/MONETIZATION.md)
 	pub("GET /api/v1/routes/intercity", s.listIntercity)
@@ -551,3 +568,10 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 }
 
 func isNotFound(err error) bool { return errors.Is(err, store.ErrNotFound) }
+
+func firstOr(xs []string, def string) string {
+	if len(xs) > 0 {
+		return xs[0]
+	}
+	return def
+}

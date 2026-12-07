@@ -215,7 +215,12 @@ manzil favqulodda vaziyatda turistga zarar yetkazishi mumkin. Ilova `isDemo` bo'
 - Email kod: 10 daqiqa amal qiladi, 5 ta noto'g'ri urinishdan keyin bloklanadi, bitta emailga 10 daqiqada ≤ 3 ta kod.
 - Google: frontend Google Sign-In dan **ID token** oladi va `POST /auth/google` ga yuboradi; backend uni Google ning
   ochiq kalitlari bilan tekshiradi (`aud` = `GOOGLE_CLIENT_IDS`). Faqat Google tasdiqlagan email hisobga bog'lanadi.
-- Sozlanmagan bo'lsa: `503 google_unavailable` / `503 email_unavailable`.
+- Apple (iOS): ilova `POST /auth/apple` ga `{identityToken, authorizationCode, nonce, name, deviceId}` yuboradi; backend
+  tokenni Apple ochiq kalitlari bilan tekshiradi (`aud` = `APPLE_CLIENT_IDS`, standart `uz.yoldosh.app`; nonce = sha256).
+  Hisob Apple `sub` bo'yicha topiladi. `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (Sign in with Apple .p8 matni)
+  berilsa, `authorizationCode` refresh tokenga almashtiriladi va `DELETE /me` da Apple'da bekor qilinadi (Apple 5.1.1(v)).
+  Kalit berilmasa kirish ishlayveradi, faqat bekor qilish bo'lmaydi.
+- Sozlanmagan bo'lsa: `503 google_unavailable` / `503 apple_unavailable` / `503 email_unavailable`.
 
 ## Ma'lumot sifati va qo'shimcha maydonlar
 

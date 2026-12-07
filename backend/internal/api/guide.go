@@ -151,7 +151,7 @@ func (s *Server) guideChat(w http.ResponseWriter, r *http.Request) {
 		if u.DisplayName != nil && strings.TrimSpace(*u.DisplayName) != "" {
 			parts = append(parts, "name="+strings.TrimSpace(*u.DisplayName))
 		}
-		if u.Email != nil || u.GoogleSub != nil {
+		if u.IsRegistered() {
 			parts = append(parts, "signed_in=yes")
 		} else {
 			parts = append(parts, "signed_in=no (guest)")

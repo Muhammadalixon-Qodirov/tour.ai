@@ -33,6 +33,7 @@ type postDTO struct {
 	URL        string            `json:"url"`
 	CardURL    string            `json:"cardUrl"`
 	Author     map[string]string `json:"author"`
+	AuthorID   string            `json:"authorId"` // bloklash uchun (POST /me/blocks)
 	CityID     string            `json:"cityId"`
 	Date       string            `json:"date"`
 	Title      string            `json:"title"`
@@ -67,7 +68,7 @@ func (s *Server) postDTO(r *http.Request, p store.Post) (postDTO, error) {
 		return postDTO{}, err
 	}
 	return postDTO{ID: p.ID.String(), Slug: p.Slug, URL: s.postURL(p.Slug), CardURL: s.postURL(p.Slug) + "/card.png",
-		Author: map[string]string{"name": authorName(p, langOf(r))}, CityID: p.CityID, Date: e.Date.Format(time.DateOnly),
+		Author: map[string]string{"name": authorName(p, langOf(r))}, AuthorID: p.AuthorID, CityID: p.CityID, Date: e.Date.Format(time.DateOnly),
 		Title: e.Title, Body: e.Body, Highlights: nonNil(e.Highlights), Hashtags: nonNil(e.Hashtags), Photos: photos,
 		Places: places, LikesCount: p.LikesCount, LikedByMe: p.LikedByMe, ViewsCount: p.ViewsCount,
 		IsMine: p.UserID == userOf(r), Visibility: p.Visibility, CreatedAt: p.CreatedAt.UTC().Format(time.RFC3339)}, nil
@@ -158,6 +159,14 @@ func (s *Server) likePost(liked bool) http.HandlerFunc {
 
 var reportReasons = []string{"spam", "offensive", "false_info", "privacy", "other"}
 
+// reportReason — "inappropriate" (ilovaning 1.0 versiyasi yuboradi) "offensive" deb qabul qilinadi.
+func reportReason(v string) (string, bool) {
+	if v == "inappropriate" {
+		v = "offensive"
+	}
+	return v, slices.Contains(reportReasons, v)
+}
+
 func (s *Server) reportPost(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.loadPost(w, r)
 	if !ok {
@@ -169,10 +178,12 @@ func (s *Server) reportPost(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if !slices.Contains(reportReasons, req.Reason) {
+	reason, valid := reportReason(req.Reason)
+	if !valid {
 		writeValidation(w, r, fieldErrors{"reason": strings.Join(reportReasons, " | ")})
 		return
 	}
+	req.Reason = reason
 	if p.UserID == userOf(r) {
 		writeValidation(w, r, fieldErrors{"post": "can't report your own post"})
 		return

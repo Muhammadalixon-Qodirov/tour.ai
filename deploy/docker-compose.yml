@@ -34,6 +34,11 @@ services:
       EXPO_PUSH_ENABLED: ${EXPO_PUSH_ENABLED:-false}
       EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
       GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
+      # Sign in with Apple: aud (bundle id). Kalit (.p8) berilsa hisob o'chirilganda Apple tokeni bekor qilinadi.
+      APPLE_CLIENT_IDS: ${APPLE_CLIENT_IDS:-uz.yoldosh.app}
+      APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+      APPLE_KEY_ID: ${APPLE_KEY_ID:-}
+      APPLE_PRIVATE_KEY: ${APPLE_PRIVATE_KEY:-}
       APP_NAME: ${APP_NAME:-Safar}
       # Yangi joylarni avtomatik topish (Wikidata, CC0): har 24 soatda. Bo'sh qiymat — o'chiq.
       DISCOVERY_EVERY: ${DISCOVERY_EVERY-24h}

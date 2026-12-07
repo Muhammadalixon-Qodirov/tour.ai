@@ -398,6 +398,7 @@ type User struct {
 	Email           *string
 	EmailVerified   bool
 	GoogleSub       *string
+	AppleSub        *string
 	AvatarURL       *string
 	IsResident      *bool
 	PartnerID       *string // role = partner: qaysi hamkor xodimi
@@ -412,7 +413,7 @@ func (s *Store) DeviceSession(ctx context.Context, deviceID, platform, lang stri
 		var userID string
 		var registered bool
 		err := tx.QueryRow(ctx, `UPDATE devices d SET last_seen_at = now(), platform = $2 FROM users u
-			WHERE d.id = $1 AND u.id = d.user_id RETURNING d.user_id, (u.email IS NOT NULL OR u.google_sub IS NOT NULL)`,
+			WHERE d.id = $1 AND u.id = d.user_id RETURNING d.user_id, (u.email IS NOT NULL OR u.google_sub IS NOT NULL OR u.apple_sub IS NOT NULL)`,
 			deviceID, platform).Scan(&userID, &registered)
 		if err == nil && registered {
 			// Qurilma ro'yxatdan o'tgan hisobga bog'langan: faqat deviceId bilan hisobga kirib bo'lmaydi
@@ -453,9 +454,9 @@ func getUser(ctx context.Context, q querier, id string) (User, error) {
 func getUserWhere(ctx context.Context, q querier, where string, arg any) (User, error) {
 	var u User
 	err := q.QueryRow(ctx, `SELECT id, lang, role, interests, companion, pace, budget, display_name, email, email_verified,
-		google_sub, avatar_url, is_resident, partner_id, analytics_opt_out, password_hash IS NOT NULL FROM users WHERE `+where, arg).
+		google_sub, avatar_url, is_resident, partner_id, analytics_opt_out, password_hash IS NOT NULL, apple_sub FROM users WHERE `+where, arg).
 		Scan(&u.ID, &u.Lang, &u.Role, &u.Interests, &u.Companion, &u.Pace, &u.Budget, &u.DisplayName, &u.Email,
-			&u.EmailVerified, &u.GoogleSub, &u.AvatarURL, &u.IsResident, &u.PartnerID, &u.AnalyticsOptOut, &u.HasPassword)
+			&u.EmailVerified, &u.GoogleSub, &u.AvatarURL, &u.IsResident, &u.PartnerID, &u.AnalyticsOptOut, &u.HasPassword, &u.AppleSub)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return u, ErrNotFound
 	}

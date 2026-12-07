@@ -46,6 +46,12 @@ type Config struct {
 	AIEffort        string // low | medium | high (standart low — suhbat tez bo'lsin)
 
 	GoogleClientIDs []string // web, android, ios OAuth client id lar (maxfiy emas)
+	// Sign in with Apple. AppleClientIDs: identity token aud (iOS bundle id). Qolganlari ixtiyoriy:
+	// Sign in with Apple kaliti (.p8) bo'lsa, hisob o'chirilganda Apple tokeni ham bekor qilinadi (Apple 5.1.1(v)).
+	AppleClientIDs  []string
+	AppleTeamID     string
+	AppleKeyID      string
+	ApplePrivateKey string // .p8 fayl matni (PEM); env da \n bilan bitta qatorda bo'lishi mumkin
 	SMTPHost        string
 	SMTPPort        int
 	SMTPUser        string
@@ -95,6 +101,11 @@ func LoadConfig() (Config, error) {
 		}
 	}
 	c.GoogleClientIDs = splitList(os.Getenv("GOOGLE_CLIENT_IDS"))
+	c.AppleClientIDs = splitList(os.Getenv("APPLE_CLIENT_IDS"))
+	if len(c.AppleClientIDs) == 0 {
+		c.AppleClientIDs = []string{"uz.yoldosh.app"} // iOS bundle id (maxfiy emas)
+	}
+	c.AppleTeamID, c.AppleKeyID, c.ApplePrivateKey = os.Getenv("APPLE_TEAM_ID"), os.Getenv("APPLE_KEY_ID"), os.Getenv("APPLE_PRIVATE_KEY")
 	c.SMTPHost, c.SMTPUser, c.SMTPPassword = os.Getenv("SMTP_HOST"), os.Getenv("SMTP_USER"), os.Getenv("SMTP_PASSWORD")
 	c.SMTPPort = 587
 	if v := os.Getenv("SMTP_PORT"); v != "" {
