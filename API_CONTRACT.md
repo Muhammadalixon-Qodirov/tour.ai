@@ -456,6 +456,9 @@ type TranslateResult = {
 };
 ```
 
+### `X-AI-Consent` — tashqi AI xizmatiga rozilik (Apple 5.1.2(i))
+`POST /guide/chat`, `POST /smart/intent`, `POST /lens/identify` so'rovlarida sarlavha: `1` = foydalanuvchi rozi, `0` = rozi emas. `0` bo'lsa server ma'lumotni Groq'ga yubormaydi: chat `mode: "fallback"`, smart/intent `mode: "rules"`, Lens `403 ai_consent_required`. Sarlavhasiz so'rov (sayt, eski ilova) avvalgidek ishlaydi.
+
 ### `POST /guide/chat` — savol-javob (SSE oqim)
 ```json
 { "message": "Ertaga nima bor?", "conversationId": "<uuid, ixtiyoriy>", "cityId": "samarkand", "placeId": "registan", "tripId": "<uuid, ixtiyoriy>", "location": { "lat": 39.65, "lng": 66.97 } }

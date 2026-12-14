@@ -105,6 +105,7 @@ var messages = map[string]map[string]string{
 	"internal":                  {"uz": "Serverda xatolik. Qayta urinib ko'ring", "ru": "Ошибка сервера. Попробуйте ещё раз", "en": "Server error. Please try again"},
 
 	// Lens (POST /lens/identify)
+	"ai_consent_required":     {"uz": "Suratni tanish uchun uni Groq AI xizmatiga yuborishga rozilik kerak. Rozilikni profil sozlamalarida yoqing", "ru": "Чтобы распознать фото, нужно согласие на отправку в AI-сервис Groq. Его можно включить в настройках профиля", "en": "Recognising a photo needs your permission to send it to the Groq AI service. You can turn it on in your profile settings"},
 	"lens_unavailable":        {"uz": "Rasm orqali tanish hozir ishlamayapti. Keyinroq urinib ko'ring", "ru": "Распознавание по фото сейчас недоступно. Попробуйте позже", "en": "Photo recognition is unavailable right now. Try again later"},
 	"lens_busy":               {"uz": "So'rovlar ko'p. Bir necha soniyadan keyin qayta urinib ko'ring", "ru": "Слишком много запросов. Повторите через несколько секунд", "en": "Too many requests. Try again in a few seconds"},
 	"lens_not_recognized":     {"uz": "Rasmdagi narsani tanib bo'lmadi. Yaqinroqdan va yorug'roq joyda suratga oling", "ru": "Не удалось распознать объект на фото. Снимите ближе и при хорошем свете", "en": "Couldn't recognize what's in the photo. Take it closer and in better light"},

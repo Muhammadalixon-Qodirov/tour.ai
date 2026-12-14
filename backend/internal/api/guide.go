@@ -214,7 +214,7 @@ func (s *Server) guideChat(w http.ResponseWriter, r *http.Request) {
 	if isSmall { // salom, rahmat, kimsan, men kimman — tayyor javob
 		answer = small
 		emit("delta", map[string]string{"text": answer})
-	} else if s.ai != nil {
+	} else if s.ai != nil && aiAllowed(r) {
 		mode = "ai"
 		actx, cancel := context.WithTimeout(ctx, 150*time.Second)
 		answer, err = s.ai.Answer(actx, areq, tools, emit)

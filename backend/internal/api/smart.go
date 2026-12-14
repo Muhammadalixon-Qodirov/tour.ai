@@ -36,7 +36,7 @@ func (s *Server) smartIntent(w http.ResponseWriter, r *http.Request) {
 	}
 	mode := "rules"
 	in := smart.Rules(req.Text, prev)
-	if s.intentAI != nil {
+	if s.intentAI != nil && aiAllowed(r) {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		raw, err := s.intentAI.JSON(ctx, smart.SystemPrompt, smart.UserMessage(req.Text, prev), 400)
 		cancel()

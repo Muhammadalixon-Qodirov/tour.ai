@@ -106,6 +106,10 @@ var lensPhrases = []struct {
 }
 
 func (s *Server) lensIdentify(w http.ResponseWriter, r *http.Request) {
+	if !aiAllowed(r) { // rasm faqat AI bilan taniladi: rozilik bo'lmasa o'qilmaydi ham
+		writeError(w, r, http.StatusForbidden, "ai_consent_required", false)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 3<<20)
 	if err := r.ParseMultipartForm(3 << 20); err != nil {
 		writeValidation(w, r, fieldErrors{"image": "multipart, ≤ 2 MB"})
