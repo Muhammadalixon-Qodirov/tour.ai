@@ -251,6 +251,11 @@ func cityToday(now time.Time) time.Time {
 // listOffers — GET /offers: kontekstga mos 0 yoki 1 ta taklif. Bir nechtasi mos kelsa kontekst (slot, shahar,
 // yo'nalish, sana) bo'yicha barqaror aylantiriladi: bir xil so'rov bir xil hamkorni ko'radi, boshqa kunda boshqasini.
 func (s *Server) listOffers(w http.ResponseWriter, r *http.Request) {
+	if iosApp(r) {
+		// App Store ilovasida tashqi xarid takliflari ko'rsatilmaydi (Apple 2.1(b) / 3.1). Karta chiqmaydi.
+		writeJSON(w, http.StatusOK, []offerDTO{})
+		return
+	}
 	q := r.URL.Query()
 	oq := store.OfferQuery{Slot: q.Get("slot"), City: q.Get("city"), From: q.Get("from"), To: q.Get("to"), Days: 1}
 	fe := fieldErrors{}
